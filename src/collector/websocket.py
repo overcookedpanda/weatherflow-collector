@@ -150,6 +150,21 @@ class WebsocketCollector:
         All other messages are expected to contain data relevant to the application and are therefore forwarded.
         """
         while True:
+            if self.websocket is None:
+                # Every startup attempt failed, so there is no socket to read
+                # or close. Keep reconnecting here, the one place that owns
+                # reconnects, and wait between rounds instead of spinning on
+                # AttributeError from None.recv().
+                await self.establish_connection()
+                if self.websocket is None:
+                    await asyncio.sleep(
+                        config.WEATHERFLOW_COLLECTOR_COLLECTOR_WEBSOCKET_MAX_DELAY
+                    )
+                    continue
+
+            # Set before recv() so the finally block can always read it, even
+            # when the first recv() raises.
+            message_processing_start = time.time()
             try:
                 # Wait for a message to be received
                 message = await self.websocket.recv()
@@ -200,6 +215,8 @@ class WebsocketCollector:
                     )
 
             except websockets.ConnectionClosed:
+                # This loop is the only place that reconnects. monitor_connection
+                # just closes a stale socket, which lands here.
                 logger_WebsocketCollector.warning(
                     "WebSocket connection closed, attempting to reconnect."
                 )
@@ -320,8 +337,10 @@ class WebsocketCollector:
                 logger_WebsocketCollector.warning(
                     f"No data received within timeout duration of {timeout_duration_str}. Last event received at {last_event_time}. Restarting connection."
                 )
+                # Only close here. The close raises ConnectionClosed in
+                # receive_and_forward_messages, which reconnects. Reconnecting
+                # here as well opened a second socket on every timeout.
                 await self.close_connection()
-                await self.establish_connection()
 
             await asyncio.sleep(self.timeout_duration)
 
