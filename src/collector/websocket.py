@@ -150,6 +150,18 @@ class WebsocketCollector:
         All other messages are expected to contain data relevant to the application and are therefore forwarded.
         """
         while True:
+            if self.websocket is None:
+                # Every startup attempt failed, so there is no socket to read
+                # or close. Keep reconnecting here, the one place that owns
+                # reconnects, and wait between rounds instead of spinning on
+                # AttributeError from None.recv().
+                await self.establish_connection()
+                if self.websocket is None:
+                    await asyncio.sleep(
+                        config.WEATHERFLOW_COLLECTOR_COLLECTOR_WEBSOCKET_MAX_DELAY
+                    )
+                    continue
+
             # Set before recv() so the finally block can always read it, even
             # when the first recv() raises.
             message_processing_start = time.time()

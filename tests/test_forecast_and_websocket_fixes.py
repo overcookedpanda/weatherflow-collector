@@ -120,3 +120,38 @@ def test_closed_socket_reconnects_once_and_first_failure_does_not_crash():
     asyncio.run(run())
 
     collector.establish_connection.assert_awaited_once()
+
+
+def test_receive_loop_retries_when_startup_left_no_socket():
+    collector = _collector()
+    collector.websocket = None  # every startup attempt failed
+    socket = mock.AsyncMock()
+    socket.recv.side_effect = asyncio.CancelledError()
+    attempts = []
+
+    async def establish():
+        attempts.append(1)
+        if len(attempts) == 2:  # the service is back on the second round
+            collector.websocket = socket
+
+    collector.establish_connection = establish
+    sleep = mock.AsyncMock()
+
+    async def run():
+        with (
+            mock.patch("collector.websocket.asyncio.sleep", new=sleep),
+            mock.patch(
+                "collector.websocket.utils.async_publish_metrics",
+                new=mock.AsyncMock(),
+            ),
+        ):
+            try:
+                await collector.receive_and_forward_messages()
+            except asyncio.CancelledError:
+                pass
+
+    asyncio.run(run())
+
+    assert len(attempts) == 2
+    sleep.assert_awaited_once()  # waited between rounds instead of spinning
+    socket.recv.assert_awaited_once()
