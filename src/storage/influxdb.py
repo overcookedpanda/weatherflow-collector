@@ -71,6 +71,19 @@ import logger
 import utils.utils as utils
 
 
+def point_seconds(timestamp):
+    """Whole epoch seconds for Point.time(), which raises ValueError on a float.
+
+    Some handlers pass float epoch times (for example 1795906790.0), and every
+    write of such a point failed with ValueError(timestamp).
+    """
+    if timestamp is None:
+        return int(time.time())
+    if isinstance(timestamp, float):
+        return int(timestamp)
+    return timestamp
+
+
 logger_InfluxDBStorage = logger.get_module_logger(__name__ + ".InfluxDBStorage")
 
 
@@ -174,7 +187,7 @@ class InfluxDBStorage:
                     point.tag(tag, value)
                 for field, value in fields.items():
                     point.field(field, value)
-                point.time(timestamp, write_precision="s")
+                point.time(point_seconds(timestamp), write_precision="s")
 
                 # Add the primary data point to the points list
                 points.append(point)
@@ -194,7 +207,7 @@ class InfluxDBStorage:
                         secondary_point.tag(tag, value)
                     for field, value in fields.items():
                         secondary_point.field(field, value)
-                    secondary_point.time(timestamp, write_precision="s")
+                    secondary_point.time(point_seconds(timestamp), write_precision="s")
 
                     # Add the secondary data point to the points list
                     points.append(secondary_point)
@@ -288,7 +301,7 @@ class InfluxDBStorage:
                 point.tag(tag, value)
             for field, value in fields.items():
                 point.field(field, value)
-            point.time(timestamp, write_precision="s")
+            point.time(point_seconds(timestamp), write_precision="s")
 
             await self.write_api.write(
                 bucket=self.bucket, record=point, write_precision="s"
@@ -312,7 +325,7 @@ class InfluxDBStorage:
                     secondary_point.tag(tag, value)
                 for field, value in fields.items():
                     secondary_point.field(field, value)
-                secondary_point.time(timestamp, write_precision="s")
+                secondary_point.time(point_seconds(timestamp), write_precision="s")
 
                 await self.write_api.write(
                     bucket=self.bucket, record=secondary_point, write_precision="s"

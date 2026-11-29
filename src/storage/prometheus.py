@@ -20,7 +20,7 @@ from aiohttp import web
 import config
 import logger
 import utils.utils as utils
-from storage.prometheus_metrics import MetricStore
+from storage.prometheus_metrics import MetricStore, process_exposition
 from utils import remote_write, sigv4
 
 logger_PrometheusStorage = logger.get_module_logger(__name__ + ".PrometheusStorage")
@@ -65,7 +65,9 @@ class PrometheusStorage:
 
     async def handle_metrics(self, request):
         return web.Response(
-            body=self.store.exposition().encode("utf-8"),
+            # Process metrics only here: they describe the scraped process,
+            # and a remote write receiver gets the collector's data alone.
+            body=(self.store.exposition() + process_exposition()).encode("utf-8"),
             headers={"Content-Type": EXPOSITION_CONTENT_TYPE},
         )
 

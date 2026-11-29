@@ -1,0 +1,158 @@
+"""Tests for the series that bring the Prometheus dashboards level with the
+InfluxDB ones: strike-distance histogram, event totals, rapid wind summary,
+sensor flags, info series and process metrics."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from storage.prometheus_metrics import (  # noqa: E402
+    HISTOGRAM_FIELDS,
+    MetricStore,
+    SENSOR_STATUS_FLAGS,
+    process_exposition,
+)
+
+NOW = 1_700_000_000.0
+TAGS = {"collector_type": "collector_udp", "station_name": "Test Station", "device_id": "1"}
+
+
+class Clock:
+    def __init__(self, now=NOW):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+def make_store(**kwargs):
+    return MetricStore(clock=kwargs.pop("clock", Clock()), **kwargs)
+
+
+def values(store, name):
+    """{labels_dict_as_frozenset: value} for one series name."""
+    return {
+        frozenset(labels): value
+        for (n, labels), (value, _o, _u) in store._latest.items()
+        if n == name
+    }
+
+
+def one(store, name):
+    found = values(store, name)
+    assert len(found) == 1, (name, found)
+    return next(iter(found.values()))
+
+
+def bucket(store, le):
+    for labels, value in values(store, "weatherflow_evt_strike_distance_km_bucket").items():
+        if ("le", le) in labels:
+            return value
+    raise AssertionError(f"no bucket le={le}")
+
+
+def strike(store, ts, distance, energy=100):
+    store.add_point(
+        "weatherflow_evt_strike", TAGS, {"timestamp": ts, "distance": distance, "energy": energy}, ts
+    )
+
+
+def test_strike_distance_histogram_is_cumulative_and_counts_each_strike_once():
+    store = make_store()
+    strike(store, NOW - 30, 12)
+    strike(store, NOW - 30, 12)  # repeat of the same event: not counted again
+    strike(store, NOW - 20, 5)
+    strike(store, NOW - 10, 40)
+
+    _name, bounds = HISTOGRAM_FIELDS["weatherflow_evt_strike"]["distance"]
+    assert len(values(store, "weatherflow_evt_strike_distance_km_bucket")) == len(bounds) + 1
+    assert bucket(store, "1.0") == 0.0
+    assert bucket(store, "5.0") == 1.0
+    assert bucket(store, "12.0") == 2.0
+    assert bucket(store, "37.0") == 2.0
+    assert bucket(store, "40.0") == 3.0
+    assert bucket(store, "+Inf") == 3.0
+    assert one(store, "weatherflow_evt_strike_distance_km_count") == 3.0
+    assert one(store, "weatherflow_evt_strike_distance_km_sum") == 57.0
+    assert one(store, "weatherflow_evt_strike_events_total") == 3.0
+
+
+def test_histogram_exposition_declares_one_histogram_family():
+    store = make_store()
+    strike(store, NOW - 5, 8)
+    text = store.exposition()
+    assert text.count("# TYPE weatherflow_evt_strike_distance_km histogram") == 1
+    assert "weatherflow_evt_strike_distance_km_bucket{" in text
+    assert 'le="+Inf"' in text
+    assert "# TYPE weatherflow_evt_strike_distance_km_count" not in text
+    assert "# TYPE weatherflow_evt_strike_events_total counter" in text
+
+
+def test_rain_start_events_are_counted():
+    store = make_store()
+    for ts in (NOW - 300, NOW - 300, NOW - 100):
+        store.add_point("weatherflow_evt_precip", TAGS, {"timestamp": ts}, ts)
+    assert one(store, "weatherflow_evt_precip_events_total") == 2.0
+
+
+def test_rapid_wind_summary_averages_every_reading():
+    store = make_store()
+    for offset, speed in ((9, 2.0), (6, 4.0), (6, 4.0), (3, 6.0)):
+        store.add_point("weatherflow_rapid_wind", TAGS, {"wind_speed": speed, "wind_direction": 180}, NOW - offset)
+    assert one(store, "weatherflow_rapid_wind_wind_speed_samples_sum") == 12.0
+    assert one(store, "weatherflow_rapid_wind_wind_speed_samples_count") == 3.0
+    assert one(store, "weatherflow_rapid_wind_wind_speed") == 6.0  # the gauge stays
+    assert "# TYPE weatherflow_rapid_wind_wind_speed_samples summary" in store.exposition()
+
+
+def test_sensor_status_is_split_into_flags():
+    store = make_store()
+    status = SENSOR_STATUS_FLAGS["lightning_noise"] | SENSOR_STATUS_FLAGS["power_booster_shore_power"]
+    store.add_point("weatherflow_device_status", TAGS, {"sensor_status": status}, NOW)
+    assert one(store, "weatherflow_device_status_sensor_lightning_noise") == 1.0
+    assert one(store, "weatherflow_device_status_sensor_power_booster_shore_power") == 1.0
+    assert one(store, "weatherflow_device_status_sensor_wind_failed") == 0.0
+    assert one(store, "weatherflow_device_status_sensors_ok") == 0.0
+
+    store.add_point(
+        "weatherflow_device_status",
+        TAGS,
+        {"sensor_status": SENSOR_STATUS_FLAGS["power_booster_shore_power"]},
+        NOW + 60,
+    )
+    # Power bits are not sensor failures.
+    assert one(store, "weatherflow_device_status_sensors_ok") == 1.0
+    assert one(store, "weatherflow_device_status_sensor_lightning_noise") == 0.0
+
+
+def test_text_fields_become_a_single_current_info_series():
+    store = make_store()
+    tags = {"collector_type": "collector_forecast", "station_name": "Test Station"}
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Clear", "air_temperature": 20}, NOW)
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Rain Likely"}, NOW + 60)
+
+    info = values(store, "weatherflow_forecast_current_conditions_info")
+    assert len(info) == 1
+    (labels, value), = info.items()
+    assert ("value", "Rain Likely") in labels and value == 1.0
+
+    # Text fields outside the allowlist stay dropped.
+    store.add_point("weatherflow_forecast_current", tags, {"serial_number": "XX-1"}, NOW + 120)
+    assert not values(store, "weatherflow_forecast_current_serial_number_info")
+
+
+def test_older_text_value_does_not_replace_newer():
+    store = make_store()
+    tags = {"collector_type": "collector_udp", "station_name": "Test Station"}
+    store.add_point("weatherflow_obs", tags, {"pressure_trend": "rising"}, NOW)
+    store.add_point("weatherflow_obs", tags, {"pressure_trend": "falling"}, NOW - 60)
+    (labels, _value), = values(store, "weatherflow_obs_pressure_trend_info").items()
+    assert ("value", "rising") in labels
+
+
+def test_process_exposition():
+    text = process_exposition()
+    assert "# TYPE process_start_time_seconds gauge" in text
+    assert "# TYPE process_cpu_seconds_total counter" in text
+    assert text.endswith("\n")
