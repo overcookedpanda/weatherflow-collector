@@ -9,6 +9,9 @@ registries:
     username: ${{secrets.DOCKERHUB_USERNAME}}
     password: ${{secrets.DOCKERHUB_TOKEN}}
 
+# Every Dependabot PR is assigned to the owner. Review requests come from
+# .github/CODEOWNERS: GitHub replaced dependabot.yml `reviewers` with code
+# owners in 2025.
 updates:
   - package-ecosystem: pip
     directory: /
@@ -20,6 +23,7 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    assignees: [ overcookedpanda ]
 
   - package-ecosystem: docker
     directory: /
@@ -33,6 +37,7 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    assignees: [ overcookedpanda ]
 
   - package-ecosystem: github-actions
     directory: /
@@ -44,3 +49,4 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    assignees: [ overcookedpanda ]
