@@ -465,13 +465,17 @@ def dashboard(u, uid, title, description, panels, tags, include_collector_type=T
 # ---- shared expressions -----------------------------------------------------
 
 
-def _per_module(metric):
+def _per_module(metric, job='job!=""'):
     """Per-minute increase of a module counter, summed over its metrics.
 
-    max by metric first: when both scrape and remote write feed one backend,
-    the same counter arrives twice (with and without job/instance labels).
+    Scraped series carry job and instance, so several collectors stay apart.
+    Remote write sends the same counters without a job label; those count only
+    for a module and metric no scraped series covers, so a backend fed both
+    ways does not add the two copies together.
     """
-    return f"sum by (module_name) (max by (module_name, metric_name) (increase({metric}[5m]))) / 5"
+    scraped = f"increase({metric}{{{job}}}[5m])"
+    remote = f'increase({metric}{{job=""}}[5m])'
+    return f"sum by (module_name) ({scraped} or on (module_name, metric_name) {remote}) / 5"
 
 
 def obs(field):
@@ -1324,7 +1328,7 @@ def system_stats(u):
         ),
         layout.place(
             timeseries("Errors per minute by module",
-                       [(_per_module(f"weatherflow_system_metrics_errors{{{modules}}}"), "{{module_name}}")],
+                       [(_per_module("weatherflow_system_metrics_errors", proc), "{{module_name}}")],
                        "none"),
             12,
             8,

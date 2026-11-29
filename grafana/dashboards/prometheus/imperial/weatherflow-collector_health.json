@@ -286,7 +286,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (module_name) (max by (module_name, metric_name) (increase(weatherflow_system_metrics_rate[5m]))) / 5",
+          "expr": "sum by (module_name) (increase(weatherflow_system_metrics_rate{job!=\"\"}[5m]) or on (module_name, metric_name) increase(weatherflow_system_metrics_rate{job=\"\"}[5m])) / 5",
           "legendFormat": "{{module_name}}",
           "refId": "A",
           "instant": false,
@@ -343,7 +343,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (module_name) (max by (module_name, metric_name) (increase(weatherflow_system_metrics_errors[5m]))) / 5",
+          "expr": "sum by (module_name) (increase(weatherflow_system_metrics_errors{job!=\"\"}[5m]) or on (module_name, metric_name) increase(weatherflow_system_metrics_errors{job=\"\"}[5m])) / 5",
           "legendFormat": "{{module_name}}",
           "refId": "A",
           "instant": false,
