@@ -567,7 +567,12 @@ class MetricStore:
     def prune(self):
         cutoff = self.clock() - self.stale_after
         with self._lock:
-            for key in [k for k, v in self._latest.items() if v[2] < cutoff]:
+            # Counters (totals, histograms, summaries) stay for the life of the
+            # process. Dropping an idle one would restart it at the next event,
+            # and a restarted count of 1 after an earlier 1 looks like no change.
+            for key in [
+                k for k, v in self._latest.items() if v[2] < cutoff and k[0] not in self._counter_names
+            ]:
                 del self._latest[key]
                 self._last_sent.pop(key, None)
                 self._counted_reading.pop(key, None)
@@ -639,12 +644,14 @@ class MetricStore:
             for key, value, ts_ms in queued:
                 by_key.setdefault(key, {})[ts_ms] = value
             series = []
+            emitted = set()
             for key, samples in by_key.items():
                 last = self._last_sent.get(key, -1)
                 kept = sorted((ts, v) for ts, v in samples.items() if ts > last)
                 if not kept:
                     continue
                 self._last_sent[key] = kept[-1][0]
+                emitted.add(key)
                 name, labels = key
                 series.append(
                     ({"__name__": name, **dict(labels)}, [(v, ts) for ts, v in kept])
@@ -655,7 +662,7 @@ class MetricStore:
             if self.queue_samples:
                 now_ms = int(self.clock() * 1000)
                 for key, (value, _order, _updated) in self._latest.items():
-                    if key[0] not in self._counter_names or key in by_key:
+                    if key[0] not in self._counter_names or key in emitted:
                         continue
                     if now_ms <= self._last_sent.get(key, -1):
                         continue

@@ -492,12 +492,10 @@ def counted(metric, window, by="station_name"):
     return f"sum by ({by}) (sum_over_time(({_minute_deltas(metric)})[{window}:1m]))"
 
 
-_DAY_START = f"max by (station_name) (weatherflow_forecast_current_day_start_local{{{STATION}}} @ end())"
-_DAY_START_SEEN = f"max by (station_name) (timestamp(weatherflow_forecast_current_day_start_local{{{STATION}}} @ end()))"
-# The station's latest local midnight before the query's end. The forecast
-# collector reports day_start_local only when it fetches, so roll it forward
-# by whole days: a value left over from yesterday still gives today's midnight.
-MIDNIGHT = f"({_DAY_START} + 86400 * floor(({_DAY_START_SEEN} - {_DAY_START}) / 86400))"
+# The station's local midnight, as of the query's end. The forecast collector
+# refreshes it every forecast fetch (60 seconds by default), so for at most one
+# fetch interval after midnight it still names yesterday's.
+MIDNIGHT = f"max by (station_name) (weatherflow_forecast_current_day_start_local{{{STATION}}} @ end())"
 
 
 def counted_since_midnight(metric):
@@ -1346,8 +1344,11 @@ def system_stats(u):
             "Scrape job",
             "process_start_time_seconds",
             "job",
-            description="Job label your Prometheus or Alloy scrape gives the collector's endpoint.",
-            current={"text": "weatherflow-collector", "value": "weatherflow-collector"},
+            description="Job label your Prometheus or Alloy scrape gives the collector's endpoint. "
+            "All also matches series without a job label, as remote write sends them.",
+            includeAll=True,
+            allValue=".*",
+            current={"text": "All", "value": "$__all"},
         ),
         textbox_variable("container", "Container", "weatherflow-collector",
                          "Container name, as in cAdvisor's name label and your Loki stream label."),

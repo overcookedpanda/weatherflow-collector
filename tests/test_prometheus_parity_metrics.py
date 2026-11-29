@@ -275,3 +275,33 @@ def test_remote_write_resends_counters_on_every_push():
     assert "weatherflow_evt_strike_distance_km_bucket" in sent
     assert "weatherflow_obs_air_temperature" not in sent  # gauges are not resent
     assert store.drain() == []  # nothing new within the same millisecond
+
+
+def test_idle_counters_are_kept_so_a_later_event_still_counts():
+    clock = Clock()
+    store = make_store(clock=clock, stale_after=900)
+    strike(store, NOW, 8)
+    clock.now += 20 * 60  # longer than stale_after, no events in between
+    store.prune()
+    assert one(store, "weatherflow_evt_strike_events_total") == 1.0  # not dropped
+    assert not values(store, "weatherflow_evt_strike_distance")  # gauges still expire
+    strike(store, clock.now, 8)
+    assert one(store, "weatherflow_evt_strike_events_total") == 2.0  # keeps counting
+    assert bucket(store, "8.0") == 2.0
+
+
+def test_resend_follows_an_event_dropped_as_out_of_order():
+    clock = Clock()
+    store = make_store(clock=clock, queue_samples=True, max_sample_age=600)
+    strike(store, NOW - 5, 8)
+    store.drain()
+    clock.now += 30
+    store.drain()  # idle push: the total's last sent time moves to NOW + 30
+    clock.now += 30
+    strike(store, NOW + 29, 8)  # older than that last sent time
+    sent = {
+        labels["__name__"]: samples
+        for labels, samples in store.drain()
+        if labels["__name__"] == "weatherflow_evt_strike_events_total"
+    }
+    assert sent["weatherflow_evt_strike_events_total"][-1][0] == 2.0

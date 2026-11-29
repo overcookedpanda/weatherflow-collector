@@ -80,12 +80,14 @@
         "definition": "label_values(process_start_time_seconds, job)",
         "refresh": 2,
         "current": {
-          "text": "weatherflow-collector",
-          "value": "weatherflow-collector"
+          "text": "All",
+          "value": "$__all"
         },
         "sort": 1,
         "hide": 0,
-        "description": "Job label your Prometheus or Alloy scrape gives the collector's endpoint."
+        "description": "Job label your Prometheus or Alloy scrape gives the collector's endpoint. All also matches series without a job label, as remote write sends them.",
+        "includeAll": true,
+        "allValue": ".*"
       },
       {
         "name": "container",
