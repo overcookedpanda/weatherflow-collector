@@ -119,7 +119,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (max_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "High",
+          "legendFormat": "{{station_name}} High",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -131,7 +131,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (min_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Low",
+          "legendFormat": "{{station_name}} Low",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -188,8 +188,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((sum by (station_name) (sum_over_time((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[$__interval:1m]))) * 0.0393701)",
-          "legendFormat": "Rain",
+          "expr": "((sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[$__interval:1m]))) * 0.0393701)",
+          "legendFormat": "{{station_name}} Rain",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -261,7 +261,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (max_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "High",
+          "legendFormat": "{{station_name}} High",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -273,7 +273,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Average",
+          "legendFormat": "{{station_name}} Average",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -285,7 +285,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (min_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Low",
+          "legendFormat": "{{station_name}} Low",
           "refId": "C",
           "instant": false,
           "range": true,
@@ -343,7 +343,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_feels_like{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Feels like",
+          "legendFormat": "{{station_name}} Feels like",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -401,7 +401,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_calculated_dew_point{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Dew point",
+          "legendFormat": "{{station_name}} Dew point",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -459,7 +459,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (max_over_time(weatherflow_obs_calculated_heat_index{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Heat index",
+          "legendFormat": "{{station_name}} Heat index",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -517,7 +517,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (min_over_time(weatherflow_obs_calculated_wind_chill{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
-          "legendFormat": "Wind chill",
+          "legendFormat": "{{station_name}} Wind chill",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -588,7 +588,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (avg_over_time(weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
-          "legendFormat": "Humidity",
+          "legendFormat": "{{station_name}} Humidity",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -646,7 +646,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_station_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.02953)",
-          "legendFormat": "Station",
+          "legendFormat": "{{station_name}} Station",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -705,7 +705,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_air_density{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.062428)",
-          "legendFormat": "Air density",
+          "legendFormat": "{{station_name}} Air density",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -764,7 +764,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 2.236936)",
-          "legendFormat": "Average",
+          "legendFormat": "{{station_name}} Average",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -776,7 +776,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (max_over_time(weatherflow_obs_wind_gust{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 2.236936)",
-          "legendFormat": "Gust",
+          "legendFormat": "{{station_name}} Gust",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -847,7 +847,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (avg_over_time(weatherflow_obs_solar_radiation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
-          "legendFormat": "Solar radiation (W/m²)",
+          "legendFormat": "{{station_name}} Solar radiation (W/m²)",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -859,7 +859,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (max_over_time(weatherflow_obs_uv{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
-          "legendFormat": "UV index",
+          "legendFormat": "{{station_name}} UV index",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -917,7 +917,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (avg_over_time(weatherflow_obs_illuminance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
-          "legendFormat": "Illuminance",
+          "legendFormat": "{{station_name}} Illuminance",
           "refId": "A",
           "instant": false,
           "range": true,

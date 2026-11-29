@@ -74,14 +74,14 @@ def _exprs(board):
     return [t["expr"] for p in board["panels"] for t in p.get("targets", [])]
 
 
-def test_counters_use_exact_minute_deltas_not_increase():
+def test_counters_use_reset_aware_minute_deltas_not_increase():
     builder = load_builder()
     units = builder.Units(False)
     for build in (builder.rain_and_lightning, builder.today_so_far, builder.overview, builder.historical):
         for expr in _exprs(build(units)):
             if "_total" in expr or "_bucket" in expr or "_samples_" in expr:
                 assert "increase(" not in expr, expr
-                assert "offset 1m * 1 or" in expr, expr
+                assert "last_over_time(" in expr and "offset 1m" in expr, expr
 
 
 def test_rain_today_falls_back_to_the_total_since_local_midnight():

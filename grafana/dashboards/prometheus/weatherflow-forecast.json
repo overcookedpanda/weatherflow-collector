@@ -704,7 +704,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "Observed",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -716,7 +716,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_forecast_hourly_air_temperature{station_name=~\"$station_name\",hours_ahead=\"1\"} offset 1h",
-          "legendFormat": "Forecast 1h ahead",
+          "legendFormat": "{{station_name}} Forecast 1h ahead",
           "refId": "B",
           "instant": false,
           "range": true,

@@ -158,7 +158,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 1.8 + 32)",
-          "legendFormat": "Observed",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -170,7 +170,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_forecast_hourly_air_temperature{station_name=~\"$station_name\",hours_ahead=\"$hours_ahead\"} offset ${hours_ahead}h)) * 1.8 + 32)",
-          "legendFormat": "Forecast",
+          "legendFormat": "{{station_name}} Forecast",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -227,7 +227,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})",
-          "legendFormat": "Observed",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -239,7 +239,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (weatherflow_forecast_hourly_relative_humidity{station_name=~\"$station_name\",hours_ahead=\"$hours_ahead\"} offset ${hours_ahead}h)",
-          "legendFormat": "Forecast",
+          "legendFormat": "{{station_name}} Forecast",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -296,7 +296,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_obs_calculated_sea_level_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 0.02953)",
-          "legendFormat": "Observed",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -308,7 +308,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_forecast_hourly_sea_level_pressure{station_name=~\"$station_name\",hours_ahead=\"$hours_ahead\"} offset ${hours_ahead}h)) * 0.02953)",
-          "legendFormat": "Forecast",
+          "legendFormat": "{{station_name}} Forecast",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -366,7 +366,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 2.236936)",
-          "legendFormat": "Observed",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -378,7 +378,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_forecast_hourly_wind_avg{station_name=~\"$station_name\",hours_ahead=\"$hours_ahead\"} offset ${hours_ahead}h)) * 2.236936)",
-          "legendFormat": "Forecast",
+          "legendFormat": "{{station_name}} Forecast",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -435,7 +435,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (weatherflow_obs_uv{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})",
-          "legendFormat": "Observed",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -447,7 +447,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name) (weatherflow_forecast_hourly_uv{station_name=~\"$station_name\",hours_ahead=\"$hours_ahead\"} offset ${hours_ahead}h)",
-          "legendFormat": "Forecast",
+          "legendFormat": "{{station_name}} Forecast",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -503,8 +503,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((sum by (station_name) (sum_over_time((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[1h:1m]))) * 0.0393701)",
-          "legendFormat": "Observed, last hour",
+          "expr": "((sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[1h:1m]))) * 0.0393701)",
+          "legendFormat": "{{station_name}} Observed, last hour",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -516,7 +516,7 @@
             "uid": "${datasource}"
           },
           "expr": "((max by (station_name) (weatherflow_forecast_hourly_precip{station_name=~\"$station_name\",hours_ahead=\"$hours_ahead\"} offset ${hours_ahead}h)) * 0.0393701)",
-          "legendFormat": "Forecast",
+          "legendFormat": "{{station_name}} Forecast",
           "refId": "B",
           "instant": false,
           "range": true,

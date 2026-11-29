@@ -55,6 +55,7 @@ class Units:
         self.rain_unit = "lengthin" if imperial else "lengthmm"
         self.rain_decimals = 2 if imperial else 1
         self.distance_unit = "lengthmi" if imperial else "lengthkm"
+        self.distance_label = "mi" if imperial else "km"
         self.density_label = "lb/ft³" if imperial else "kg/m³"
 
     def _scale(self, expr, factor, offset=0):
@@ -153,6 +154,18 @@ def custom_variable(name, label, values, default, description=""):
     }
 
 
+def textbox_variable(name, label, default, description=""):
+    return {
+        "name": name,
+        "label": label,
+        "description": description,
+        "type": "textbox",
+        "query": default,
+        "current": {"text": default, "value": default},
+        "hide": 0,
+    }
+
+
 def datasource_variable(name, label, plugin, description=""):
     return {
         "name": name,
@@ -236,6 +249,13 @@ def text_stat(title, expr, description=""):
     return panel
 
 
+def _station_legend(expr, legend, ds):
+    """Prefix the station to fixed legends, so lines stay apart when several are selected."""
+    if ds is DS and "station_name" in expr and "{{" not in legend:
+        return "{{station_name}} " + legend
+    return legend
+
+
 def timeseries(title, targets, unit, description="", draw="line", stack=False, decimals=None,
                interval=None, ds=DS):
     defaults = {
@@ -257,7 +277,8 @@ def timeseries(title, targets, unit, description="", draw="line", stack=False, d
         "description": description,
         "datasource": ds,
         "targets": [
-            target(expr, legend, ref=chr(ord("A") + i), ds=ds) for i, (expr, legend) in enumerate(targets)
+            target(expr, _station_legend(expr, legend, ds), ref=chr(ord("A") + i), ds=ds)
+            for i, (expr, legend) in enumerate(targets)
         ],
         "fieldConfig": {"defaults": defaults, "overrides": []},
         "options": {
@@ -299,7 +320,7 @@ def flag_table(title, description=""):
     """The device's sensor_status bits, one row per flag, without alarm colors."""
     names = "|".join(SENSOR_FLAGS)
     expr = (
-        "max by (device_name, flag) (label_replace("
+        "max by (station_name, device_name, flag) (label_replace("
         f'{{__name__=~"weatherflow_device_status_sensor_({names})",{STATION}}}, '
         '"flag", "$1", "__name__", "weatherflow_device_status_sensor_(.+)"))'
     )
@@ -314,7 +335,7 @@ def flag_table(title, description=""):
                 "id": "organize",
                 "options": {
                     "excludeByName": {"Time": True},
-                    "renameByName": {"device_name": "Device", "flag": "Flag", "Value": "Reported"},
+                    "renameByName": {"station_name": "Station", "device_name": "Device", "flag": "Flag", "Value": "Reported"},
                 },
             }
         ],
@@ -443,15 +464,18 @@ def by_station(expr):
 
 
 def _minute_deltas(metric):
-    """Per-minute increases of a counter, never negative.
+    """Per-minute growth of a counter, against its last value in the hour before.
 
-    Summed over a range they add up exactly to the counter's growth: unlike
-    increase(), no change is lost between adjacent intervals, and a counter
-    whose first sample is already non-zero (the first strike) still counts,
-    since a missing earlier value counts as zero. A collector restart loses
-    at most that minute's events.
+    Summed over a range these add up to the counter's growth, so no change is
+    lost between adjacent intervals as with increase() per interval. The
+    previous value is the last one seen in the preceding hour, so a scrape
+    gap of up to an hour does not make a held total look new. When the
+    counter went down (the collector restarted) the new value is all new
+    events, as increase() would count it; when there is no earlier value at
+    all (a new series, such as the first strike) the whole value counts.
     """
-    return f"clamp_min({metric} - ({metric} offset 1m * 1 or {metric} * 0), 0)"
+    previous = f"last_over_time({metric}[1h] offset 1m)"
+    return f"(({metric} - {previous}) >= 0 or {metric} * 1)"
 
 
 def counted(metric, window, by="station_name"):
@@ -463,10 +487,15 @@ MIDNIGHT = f"max by (station_name) (weatherflow_forecast_current_day_start_local
 
 
 def counted_since_midnight(metric):
-    """How much a counter grew since the station's local midnight."""
+    """How much a counter grew since the station's local midnight.
+
+    Instant panels only: the cutoff is the midnight before the query's end.
+    The window covers a 25-hour daylight-saving day; the midnight comes from
+    the forecast collector's day_start_local.
+    """
     return (
         f"sum by (station_name) (sum_over_time((({_minute_deltas(metric)}) "
-        f"and on (station_name) ({MIDNIGHT} <= time()))[1d:1m]))"
+        f"and on (station_name) ({MIDNIGHT} <= time()))[26h:1m]))"
     )
 
 
@@ -577,13 +606,14 @@ def current_conditions(u):
             12,
             8,
         ),
-        layout.place(timeseries("Rain today", [(u.rain(RAIN_TODAY), "Accumulated")], u.rain_unit), 12, 8),
+        layout.place(timeseries("Rain per hour", [(u.rain(rain_over("$__interval")), "{{station_name}}")],
+                                u.rain_unit, draw="bars", decimals=u.rain_decimals, interval="1h"), 12, 8),
         layout.place(
             timeseries(
                 "Lightning",
                 [
                     (obs("lightning_strike_count"), "Strikes"),
-                    (u.distance(obs("lightning_strike_avg_distance")), "Average distance"),
+                    (u.distance(obs("lightning_strike_avg_distance")), f"Average distance ({u.distance_label})"),
                 ],
                 "none",
                 draw="bars",
@@ -705,7 +735,7 @@ def collector_health(u):
         layout.place(
             stat(
                 "Seconds since last observation",
-                f"time() - max by (station_name) (max_over_time(weatherflow_obs_observed_timestamp_seconds{{{SEL}}}[24h]))",
+                f"(time() - max by (station_name) (max_over_time(weatherflow_obs_observed_timestamp_seconds{{{SEL}}}[24h]))) < 86400",
                 "s",
                 0,
                 "Age of the station's latest reading in the last 24 hours, which keeps "
@@ -718,7 +748,7 @@ def collector_health(u):
         layout.place(
             stat(
                 "Seconds since last rapid wind",
-                f"time() - max by (station_name) (max_over_time(weatherflow_rapid_wind_observed_timestamp_seconds{{{SEL}}}[24h]))",
+                f"(time() - max by (station_name) (max_over_time(weatherflow_rapid_wind_observed_timestamp_seconds{{{SEL}}}[24h]))) < 86400",
                 "s",
                 0,
                 no_value="No reading in 24h",
@@ -783,7 +813,7 @@ def overview(u):
             5,
         ),
         layout.place(
-            stat("Observed low", u.temp(by_station(f"min_over_time({temp}[$__range])")), u.temp_unit,
+            stat("Observed low", u.temp(f"min by (station_name) (min_over_time({temp}[$__range]))"), u.temp_unit,
                  description="Lowest reading in the dashboard's time range (today by default)."),
             4,
             5,
@@ -810,7 +840,7 @@ def overview(u):
         ),
         layout.place(text_stat("Pressure trend", current_info("pressure_trend")), 4, 4),
         layout.place(stat("Wind", u.speed(rapid_wind_avg("5m")), u.speed_unit,
-                          description="Average of every rapid wind reading over the last 5 minutes."), 4, 4),
+                          description="Average of every rapid wind reading over the last 5 completed minutes."), 4, 4),
         layout.place(stat("Wind direction", by_station(f"weatherflow_rapid_wind_wind_direction{{{SEL}}}"),
                           "degree", 0), 4, 4),
         layout.place(
@@ -969,15 +999,16 @@ def today_so_far(u):
             24,
             8,
         ),
-        layout.place(timeseries("Accumulated rain", [(u.rain(RAIN_TODAY), "Today")], u.rain_unit,
-                                decimals=u.rain_decimals), 12, 8),
+        layout.place(timeseries("Rain per interval", [(u.rain(rain_over("$__interval")), "{{station_name}}")],
+                                u.rain_unit, draw="bars", decimals=u.rain_decimals, interval="10m"), 12, 8),
         layout.place(heatmap("Lightning strikes / distance", STRIKE_HEATMAP), 12, 8),
     ]
     return dashboard(
         u,
         "weatherflow-prom-today",
         "Today So Far",
-        "Everything since local midnight.",
+        "Everything since midnight. Charts start at your browser's midnight; Rain today "
+        "uses the station's local midnight.",
         panels,
         ["today"],
         time_from="now/d",
@@ -988,7 +1019,7 @@ def device_details(u):
     layout = Layout()
     dev = lambda field: f"weatherflow_device_status_{field}{{{STATION}}}"  # noqa: E731
     hub = lambda field: f"weatherflow_hub_status_{field}{{{STATION}}}"  # noqa: E731
-    by_device = lambda expr: f"max by (device_name) ({expr})"  # noqa: E731
+    by_device = lambda expr: f"max by (station_name, device_name) ({expr})"  # noqa: E731
     sensors_ok = stat("Sensors OK", f'min by (station_name) ({dev("sensors_ok")})', "none", 0,
                       "1 when no device at the station reports a sensor flag (sensor_status bits 0-8). "
                       "Some firmware versions set these bits while every reading is normal, "
@@ -1002,18 +1033,18 @@ def device_details(u):
         layout.place(sensors_ok, 6, 4),
         layout.place(stat("sensor_status", by_device(dev("sensor_status")), "none", 0,
                           "Raw bitmask from each device's device_status message.",
-                          legend="{{device_name}}"), 6, 4),
-        layout.place(stat("Uptime", by_device(dev("uptime")), "s", 0, legend="{{device_name}}"), 6, 4),
-        layout.place(stat("Firmware", by_device(dev("firmware_revision")), "none", 0, legend="{{device_name}}"), 6, 4),
+                          legend="{{station_name}} {{device_name}}"), 6, 4),
+        layout.place(stat("Uptime", by_device(dev("uptime")), "s", 0, legend="{{station_name}} {{device_name}}"), 6, 4),
+        layout.place(stat("Firmware", by_device(dev("firmware_revision")), "none", 0, legend="{{station_name}} {{device_name}}"), 6, 4),
         layout.place(
-            timeseries("Battery voltage", [(by_device(dev("voltage")), "{{device_name}}")], "volt", decimals=2),
+            timeseries("Battery voltage", [(by_device(dev("voltage")), "{{station_name}} {{device_name}}")], "volt", decimals=2),
             12,
             8,
         ),
         layout.place(
             timeseries(
                 "RSSI",
-                [(by_device(dev("rssi")), "{{device_name}}"), (by_device(dev("hub_rssi")), "Hub, seen by {{device_name}}")],
+                [(by_device(dev("rssi")), "{{station_name}} {{device_name}}"), (by_device(dev("hub_rssi")), "{{station_name}} hub, seen by {{device_name}}")],
                 "dBm",
                 decimals=0,
             ),
@@ -1216,20 +1247,33 @@ def system_stats(u):
         layout.row("Collector process"),
         layout.place(stat("Uptime", f"time() - max(process_start_time_seconds{{{proc}}})", "s", 0,
                           "Since the collector process started."), 6, 4),
-        layout.place(stat("Starts", f"changes(max(process_start_time_seconds{{{proc}}})[$__range:1m]) + 1", "none", 0,
-                          "Process starts in the dashboard's time range."), 6, 4),
+        layout.place(
+            stat(
+                "Starts",
+                f"sum(changes(process_start_time_seconds{{{proc}}}[$__range])) + "
+                f"(count(min_over_time(process_start_time_seconds{{{proc}}}[$__range]) > time() - $__range_s) "
+                "or vector(0))",
+                "none",
+                0,
+                "Process starts inside the dashboard's time range: restarts seen, plus a "
+                "first start if the process began within the range.",
+            ),
+            6,
+            4,
+        ),
         layout.place(stat("Memory", f"max(process_resident_memory_bytes{{{proc}}})", "bytes", 0), 6, 4),
         layout.place(stat("CPU", f"rate(process_cpu_seconds_total{{{proc}}}[5m])", "percentunit", 1), 6, 4),
         layout.row("Collector modules"),
         layout.place(
-            timeseries("Processing time by metric", [("max by (metric_name) (weatherflow_system_metrics_duration)",
-                                                      "{{metric_name}}")], "s"),
+            timeseries("Processing time by metric",
+                       [(f"max by (metric_name) (weatherflow_system_metrics_duration{{{proc}}})", "{{metric_name}}")], "s"),
             12,
             8,
         ),
         layout.place(
             timeseries("Errors per minute by module",
-                       [("sum by (module_name) (increase(weatherflow_system_metrics_errors[5m])) / 5", "{{module_name}}")],
+                       [(f"sum by (module_name) (increase(weatherflow_system_metrics_errors{{{proc}}}[5m])) / 5",
+                         "{{module_name}}")],
                        "none"),
             12,
             8,
@@ -1285,8 +1329,8 @@ def system_stats(u):
             description="Job label your Prometheus or Alloy scrape gives the collector's endpoint.",
             current={"text": "weatherflow-collector", "value": "weatherflow-collector"},
         ),
-        custom_variable("container", "Container", ["weatherflow-collector"], "weatherflow-collector",
-                        "Container name, as in cAdvisor's name label and your Loki stream label."),
+        textbox_variable("container", "Container", "weatherflow-collector",
+                         "Container name, as in cAdvisor's name label and your Loki stream label."),
         custom_variable("log_label", "Log label", ["container", "service_name"], "container",
                         "Loki stream label holding the container name: container (for example from "
                         "a discovery.relabel rule) or service_name (Grafana's Docker example)."),

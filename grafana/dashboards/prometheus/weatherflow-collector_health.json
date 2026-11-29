@@ -118,7 +118,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (station_name) (max_over_time(weatherflow_obs_observed_timestamp_seconds{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[24h]))",
+          "expr": "(time() - max by (station_name) (max_over_time(weatherflow_obs_observed_timestamp_seconds{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[24h]))) < 86400",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -170,7 +170,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (station_name) (max_over_time(weatherflow_rapid_wind_observed_timestamp_seconds{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[24h]))",
+          "expr": "(time() - max by (station_name) (max_over_time(weatherflow_rapid_wind_observed_timestamp_seconds{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[24h]))) < 86400",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,

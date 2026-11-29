@@ -91,19 +91,12 @@
         "name": "container",
         "label": "Container",
         "description": "Container name, as in cAdvisor's name label and your Loki stream label.",
-        "type": "custom",
+        "type": "textbox",
         "query": "weatherflow-collector",
         "current": {
           "text": "weatherflow-collector",
           "value": "weatherflow-collector"
         },
-        "options": [
-          {
-            "text": "weatherflow-collector",
-            "value": "weatherflow-collector",
-            "selected": true
-          }
-        ],
         "hide": 0
       },
       {
@@ -217,7 +210,7 @@
     {
       "type": "stat",
       "title": "Starts",
-      "description": "Process starts in the dashboard's time range.",
+      "description": "Process starts inside the dashboard's time range: restarts seen, plus a first start if the process began within the range.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -228,7 +221,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "changes(max(process_start_time_seconds{job=~\"$job\"})[$__range:1m]) + 1",
+          "expr": "sum(changes(process_start_time_seconds{job=~\"$job\"}[$__range])) + (count(min_over_time(process_start_time_seconds{job=~\"$job\"}[$__range]) > time() - $__range_s) or vector(0))",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -394,7 +387,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (metric_name) (weatherflow_system_metrics_duration)",
+          "expr": "max by (metric_name) (weatherflow_system_metrics_duration{job=~\"$job\"})",
           "legendFormat": "{{metric_name}}",
           "refId": "A",
           "instant": false,
@@ -451,7 +444,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (module_name) (increase(weatherflow_system_metrics_errors[5m])) / 5",
+          "expr": "sum by (module_name) (increase(weatherflow_system_metrics_errors{job=~\"$job\"}[5m])) / 5",
           "legendFormat": "{{module_name}}",
           "refId": "A",
           "instant": false,

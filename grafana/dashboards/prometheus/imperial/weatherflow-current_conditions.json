@@ -577,7 +577,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[1d:1m])))) * 0.0393701)",
+          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[26h:1m])))) * 0.0393701)",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -628,7 +628,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (station_name) (sum_over_time((clamp_min(weatherflow_obs_lightning_strike_count_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_lightning_strike_count_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_lightning_strike_count_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[1h:1m]))",
+          "expr": "sum by (station_name) (sum_over_time((((weatherflow_obs_lightning_strike_count_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_lightning_strike_count_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_lightning_strike_count_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[1h:1m]))",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -744,7 +744,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 1.8 + 32)",
-          "legendFormat": "Temperature",
+          "legendFormat": "{{station_name}} Temperature",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -756,7 +756,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_calculated_dew_point{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 1.8 + 32)",
-          "legendFormat": "Dew point",
+          "legendFormat": "{{station_name}} Dew point",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -813,7 +813,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "Humidity",
+          "legendFormat": "{{station_name}} Humidity",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -870,7 +870,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_wind_lull{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 2.236936)",
-          "legendFormat": "Lull",
+          "legendFormat": "{{station_name}} Lull",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -882,7 +882,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 2.236936)",
-          "legendFormat": "Average",
+          "legendFormat": "{{station_name}} Average",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -894,7 +894,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_wind_gust{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 2.236936)",
-          "legendFormat": "Gust",
+          "legendFormat": "{{station_name}} Gust",
           "refId": "C",
           "instant": false,
           "range": true,
@@ -906,7 +906,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_rapid_wind_wind_speed{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 2.236936)",
-          "legendFormat": "Rapid",
+          "legendFormat": "{{station_name}} Rapid",
           "refId": "D",
           "instant": false,
           "range": true,
@@ -963,7 +963,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_calculated_sea_level_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 0.02953)",
-          "legendFormat": "Sea level",
+          "legendFormat": "{{station_name}} Sea level",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -975,7 +975,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_station_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 0.02953)",
-          "legendFormat": "Station",
+          "legendFormat": "{{station_name}} Station",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -1020,7 +1020,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Rain today",
+      "title": "Rain per hour",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -1032,8 +1032,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[1d:1m])))) * 0.0393701)",
-          "legendFormat": "Accumulated",
+          "expr": "((sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[$__interval:1m]))) * 0.0393701)",
+          "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -1044,15 +1044,16 @@
         "defaults": {
           "unit": "lengthin",
           "custom": {
-            "drawStyle": "line",
+            "drawStyle": "bars",
             "lineWidth": 1,
-            "fillOpacity": 10,
+            "fillOpacity": 80,
             "showPoints": "never",
             "spanNulls": 300000,
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 2
         },
         "overrides": []
       },
@@ -1067,6 +1068,7 @@
           "sort": "none"
         }
       },
+      "interval": "1h",
       "gridPos": {
         "x": 0,
         "y": 26,
@@ -1090,7 +1092,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_lightning_strike_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "Strikes",
+          "legendFormat": "{{station_name}} Strikes",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -1102,7 +1104,7 @@
             "uid": "${datasource}"
           },
           "expr": "((weatherflow_obs_lightning_strike_avg_distance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 0.621371)",
-          "legendFormat": "Average distance",
+          "legendFormat": "{{station_name}} Average distance (mi)",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -1159,7 +1161,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_solar_radiation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "Solar radiation (W/m²)",
+          "legendFormat": "{{station_name}} Solar radiation (W/m²)",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -1171,7 +1173,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_uv{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "UV index",
+          "legendFormat": "{{station_name}} UV index",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -1228,7 +1230,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_illuminance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "Illuminance",
+          "legendFormat": "{{station_name}} Illuminance",
           "refId": "A",
           "instant": false,
           "range": true,
