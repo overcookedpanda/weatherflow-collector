@@ -465,6 +465,15 @@ def dashboard(u, uid, title, description, panels, tags, include_collector_type=T
 # ---- shared expressions -----------------------------------------------------
 
 
+def _per_module(metric):
+    """Per-minute increase of a module counter, summed over its metrics.
+
+    max by metric first: when both scrape and remote write feed one backend,
+    the same counter arrives twice (with and without job/instance labels).
+    """
+    return f"sum by (module_name) (max by (module_name, metric_name) (increase({metric}[5m]))) / 5"
+
+
 def obs(field):
     return f"weatherflow_obs_{field}{{{SEL}}}"
 
@@ -795,7 +804,7 @@ def collector_health(u):
         layout.place(
             timeseries(
                 "Events per minute by module",
-                [("sum by (module_name) (increase(weatherflow_system_metrics_rate[5m])) / 5", "{{module_name}}")],
+                [(_per_module("weatherflow_system_metrics_rate"), "{{module_name}}")],
                 "none",
             ),
             12,
@@ -804,7 +813,7 @@ def collector_health(u):
         layout.place(
             timeseries(
                 "Errors per minute by module",
-                [("sum by (module_name) (increase(weatherflow_system_metrics_errors[5m])) / 5", "{{module_name}}")],
+                [(_per_module("weatherflow_system_metrics_errors"), "{{module_name}}")],
                 "none",
             ),
             12,
@@ -1315,8 +1324,7 @@ def system_stats(u):
         ),
         layout.place(
             timeseries("Errors per minute by module",
-                       [(f"sum by (module_name) (increase(weatherflow_system_metrics_errors{{{modules}}}[5m])) / 5",
-                         "{{module_name}}")],
+                       [(_per_module(f"weatherflow_system_metrics_errors{{{modules}}}"), "{{module_name}}")],
                        "none"),
             12,
             8,
