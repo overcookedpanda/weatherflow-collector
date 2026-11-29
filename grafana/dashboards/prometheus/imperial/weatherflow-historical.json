@@ -36,10 +36,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, station_name)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
           "refId": "station_name"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, station_name)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
         "refresh": 2,
         "current": {},
         "sort": 1,
@@ -130,7 +130,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (min_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
+          "expr": "((min by (station_name) (min_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
           "legendFormat": "{{station_name}} Low",
           "refId": "B",
           "instant": false,
@@ -284,7 +284,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (min_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
+          "expr": "((min by (station_name) (min_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
           "legendFormat": "{{station_name}} Low",
           "refId": "C",
           "instant": false,
@@ -516,7 +516,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (min_over_time(weatherflow_obs_calculated_wind_chill{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
+          "expr": "((min by (station_name) (min_over_time(weatherflow_obs_calculated_wind_chill{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
           "legendFormat": "{{station_name}} Wind chill",
           "refId": "A",
           "instant": false,

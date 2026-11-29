@@ -118,7 +118,9 @@ def variables(include_collector_type=True, extra=()):
         query_variable(
             "station_name",
             "Station",
-            "weatherflow_obs_air_temperature",
+            # Stations that report only wind or status (during an outage of the
+            # other sensors) still need to be selectable.
+            '{__name__=~"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)"}',
             "station_name",
             includeAll=True,
             multi=True,
@@ -243,7 +245,8 @@ def stat(title, expr, unit, decimals=1, description="", legend="{{station_name}}
 
 def text_stat(title, expr, description=""):
     """Shows the value label of an info series, such as "Partly Cloudy"."""
-    panel = stat(title, f"max by (station_name, value) ({expr})", "none", 0, description, legend="{{value}}")
+    panel = stat(title, f"max by (station_name, value) ({expr})", "none", 0, description,
+                 legend="{{station_name}}: {{value}}")
     panel["options"]["textMode"] = "name"
     panel["options"]["colorMode"] = "none"
     return panel
@@ -320,7 +323,7 @@ def flag_table(title, description=""):
     """The device's sensor_status bits, one row per flag, without alarm colors."""
     names = "|".join(SENSOR_FLAGS)
     expr = (
-        "max by (station_name, device_name, flag) (label_replace("
+        "max by (station_name, device_name, serial_number, flag) (label_replace("
         f'{{__name__=~"weatherflow_device_status_sensor_({names})",{STATION}}}, '
         '"flag", "$1", "__name__", "weatherflow_device_status_sensor_(.+)"))'
     )
@@ -335,7 +338,13 @@ def flag_table(title, description=""):
                 "id": "organize",
                 "options": {
                     "excludeByName": {"Time": True},
-                    "renameByName": {"station_name": "Station", "device_name": "Device", "flag": "Flag", "Value": "Reported"},
+                    "renameByName": {
+                        "station_name": "Station",
+                        "device_name": "Device",
+                        "serial_number": "Serial",
+                        "flag": "Flag",
+                        "Value": "Reported",
+                    },
                 },
             }
         ],
@@ -483,7 +492,12 @@ def counted(metric, window, by="station_name"):
     return f"sum by ({by}) (sum_over_time(({_minute_deltas(metric)})[{window}:1m]))"
 
 
-MIDNIGHT = f"max by (station_name) (weatherflow_forecast_current_day_start_local{{{STATION}}} @ end())"
+_DAY_START = f"max by (station_name) (weatherflow_forecast_current_day_start_local{{{STATION}}} @ end())"
+_DAY_START_SEEN = f"max by (station_name) (timestamp(weatherflow_forecast_current_day_start_local{{{STATION}}} @ end()))"
+# The station's latest local midnight before the query's end. The forecast
+# collector reports day_start_local only when it fetches, so roll it forward
+# by whole days: a value left over from yesterday still gives today's midnight.
+MIDNIGHT = f"({_DAY_START} + 86400 * floor(({_DAY_START_SEEN} - {_DAY_START}) / 86400))"
 
 
 def counted_since_midnight(metric):
@@ -871,7 +885,9 @@ def overview(u):
         u,
         "weatherflow-prom-overview",
         "Overview",
-        "Today at a glance.",
+        "Today at a glance. Observed high, low and lightning cover the dashboard's time "
+        "range (from your browser's midnight by default); rain and the forecast use the "
+        "station's local day.",
         panels,
         ["overview"],
         time_from="now/d",
@@ -1019,7 +1035,7 @@ def device_details(u):
     layout = Layout()
     dev = lambda field: f"weatherflow_device_status_{field}{{{STATION}}}"  # noqa: E731
     hub = lambda field: f"weatherflow_hub_status_{field}{{{STATION}}}"  # noqa: E731
-    by_device = lambda expr: f"max by (station_name, device_name) ({expr})"  # noqa: E731
+    by_device = lambda expr: f"max by (station_name, device_name, serial_number) ({expr})"  # noqa: E731
     sensors_ok = stat("Sensors OK", f'min by (station_name) ({dev("sensors_ok")})', "none", 0,
                       "1 when no device at the station reports a sensor flag (sensor_status bits 0-8). "
                       "Some firmware versions set these bits while every reading is normal, "
@@ -1079,7 +1095,11 @@ def device_details(u):
 def historical(u):
     layout = Layout()
     temp = obs("air_temperature")
-    agg = lambda fn, expr: by_station(f"{fn}_over_time({expr}[$__interval])")  # noqa: E731
+    def agg(fn, expr):
+        # A low must stay the lowest across a station's series (a replaced
+        # device adds one), so reduce lows with min and the rest with max.
+        reducer = "min" if fn == "min" else "max"
+        return f"{reducer} by (station_name) ({fn}_over_time({expr}[$__interval]))"
     panels = [
         layout.row("Daily"),
         layout.place(

@@ -36,10 +36,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, station_name)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
           "refId": "station_name"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, station_name)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
         "refresh": 2,
         "current": {},
         "sort": 1,

@@ -1,7 +1,7 @@
 {
   "uid": "weatherflow-prom-overview-imperial",
   "title": "WeatherFlow - Overview (Prometheus, imperial)",
-  "description": "Today at a glance.",
+  "description": "Today at a glance. Observed high, low and lightning cover the dashboard's time range (from your browser's midnight by default); rain and the forecast use the station's local day.",
   "tags": [
     "weatherflow",
     "prometheus",
@@ -36,10 +36,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, station_name)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
           "refId": "station_name"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, station_name)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
         "refresh": 2,
         "current": {},
         "sort": 1,
@@ -374,7 +374,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name, value) (weatherflow_forecast_current_conditions_info{station_name=~\"$station_name\",station_id!=\"\"})",
-          "legendFormat": "{{value}}",
+          "legendFormat": "{{station_name}}: {{value}}",
           "refId": "A",
           "instant": true,
           "range": false,
@@ -527,7 +527,7 @@
             "uid": "${datasource}"
           },
           "expr": "max by (station_name, value) (weatherflow_forecast_current_pressure_trend_info{station_name=~\"$station_name\",station_id!=\"\"})",
-          "legendFormat": "{{value}}",
+          "legendFormat": "{{station_name}}: {{value}}",
           "refId": "A",
           "instant": true,
           "range": false,
@@ -730,7 +730,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[26h:1m])))) * 0.0393701)",
+          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1)) and on (station_name) ((max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) + 86400 * floor((max by (station_name) (timestamp(weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end())) - max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end())) / 86400)) <= time()))[26h:1m])))) * 0.0393701)",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
