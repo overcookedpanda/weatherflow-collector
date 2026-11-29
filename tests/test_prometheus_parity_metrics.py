@@ -226,3 +226,37 @@ def test_replaced_info_series_gets_a_staleness_marker_for_remote_write():
     assert struct.pack("<Q", 0x7FF0000000000002) in body
     # Scrape output only has the current value.
     assert 'value="Clear"' not in store.exposition()
+
+
+def _info_samples(store):
+    return {labels["value"]: samples for labels, samples in store.drain()}
+
+
+def test_info_value_that_comes_back_follows_its_staleness_marker():
+    import math
+
+    store = make_store(queue_samples=True)
+    tags = {"collector_type": "collector_forecast", "station_name": "Test Station"}
+    for text in ("Clear", "Rain Likely", "Clear"):  # all at the same instant
+        store.add_point("weatherflow_forecast_current", tags, {"conditions": text}, NOW)
+
+    clear = _info_samples(store)["Clear"]
+    timestamps = [ts for _v, ts in clear]
+    assert timestamps == sorted(timestamps) and len(set(timestamps)) == len(timestamps)
+    assert any(math.isnan(v) for v, _ts in clear)
+    assert clear[-1][0] == 1.0  # the latest sample is live, not stale
+    assert 'value="Clear"' in store.exposition()
+
+
+def test_info_value_that_comes_back_after_its_marker_was_sent():
+    import math
+
+    store = make_store(queue_samples=True)
+    tags = {"collector_type": "collector_forecast", "station_name": "Test Station"}
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Clear"}, NOW)
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Rain Likely"}, NOW)
+    (stale_value, stale_ts), = [s for s in _info_samples(store)["Clear"] if math.isnan(s[0])]
+
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Clear"}, NOW)
+    (value, ts), = _info_samples(store)["Clear"]
+    assert value == 1.0 and ts > stale_ts
