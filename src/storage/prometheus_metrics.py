@@ -260,6 +260,8 @@ class MetricStore:
         self._family_types = {}  # histogram/summary base name -> type
         # (info name, labels without value) -> key of the current info series
         self._info_current = {}
+        # retired info series key -> timestamp (ms) of its staleness marker
+        self._stale_ts = {}
         # total key -> set of future-dated reading times counted into it
         self._counted_reading = {}
 
@@ -455,7 +457,13 @@ class MetricStore:
             # End the old series for remote write receivers too; without a
             # staleness marker they keep returning it until their lookback ends.
             self._enqueue_stale(previous, sample_ts)
-        if self._record(key, 1.0, sample_ts, order_ts, now) or key in self._latest:
+        # A value that comes back must follow its own staleness marker, or a
+        # remote write receiver would end up treating it as stale too.
+        sample_ms = int(sample_ts * 1000)
+        stale_ms = self._stale_ts.pop(key, None)
+        if stale_ms is not None and key not in self._latest:
+            sample_ms = max(sample_ms, stale_ms + 1)
+        if self._record(key, 1.0, sample_ts, order_ts, now, sample_ms) or key in self._latest:
             self._info_current[base] = key
 
     def _is_derived_replay(self, measurement, label_items, reading_ts):
@@ -501,7 +509,7 @@ class MetricStore:
             self._warned_full = True
         return False
 
-    def _record(self, key, value, sample_ts, order_ts, now):
+    def _record(self, key, value, sample_ts, order_ts, now, sample_ms=None):
         """Store a value; returns True when it is a newer reading than the last."""
         current = self._latest.get(key)
         if current is None:
@@ -511,7 +519,10 @@ class MetricStore:
             return False  # older than what we already have
         is_new = current is None or order_ts > current[1]
         self._latest[key] = [value, order_ts, now]
-        self._enqueue(key, value, sample_ts)
+        if sample_ms is None:
+            self._enqueue(key, value, sample_ts)
+        else:
+            self._enqueue_ms(key, value, sample_ms)
         return is_new
 
     def _add_to_total(self, key, increment, sample_ts, order_ts, now):
@@ -532,7 +543,9 @@ class MetricStore:
         last = max(
             [self._last_sent.get(key, -1)] + [ts for k, _v, ts in self._queue if k == key]
         )
-        self._enqueue_ms(key, STALE_NAN, max(int(sample_ts * 1000), last + 1))
+        stale_ms = max(int(sample_ts * 1000), last + 1)
+        self._stale_ts[key] = stale_ms
+        self._enqueue_ms(key, STALE_NAN, stale_ms)
 
     def _enqueue(self, key, value, sample_ts):
         self._enqueue_ms(key, value, int(sample_ts * 1000))
@@ -565,6 +578,9 @@ class MetricStore:
             queued = {k for k, _v, _ts in self._queue}
             for key in [k for k in self._last_sent if k not in self._latest and k not in queued]:
                 del self._last_sent[key]
+            stale_cutoff_ms = (self.clock() - self.stale_after) * 1000
+            for key in [k for k, ts in self._stale_ts.items() if ts < stale_cutoff_ms]:
+                del self._stale_ts[key]
             # A remembered future-dated reading older than max_sample_age is
             # dropped as too old before replay tracking matters.
             age_cutoff = self.clock() - self.max_sample_age
