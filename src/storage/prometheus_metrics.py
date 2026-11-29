@@ -40,6 +40,7 @@ It is standard library only, so it can be tested without the web stack.
 import math
 import os
 import re
+import struct
 import threading
 import time
 
@@ -109,6 +110,15 @@ INFO_FIELDS = {
     "wind_direction_cardinal",
 }
 
+# Measurements with derived series (histograms, summaries, event totals),
+# which count each reading once and so need replay protection.
+DERIVED_MEASUREMENTS = EVENT_MEASUREMENTS | set(HISTOGRAM_FIELDS) | set(SUMMED_FIELDS)
+_READINGS_PREFIX = "__readings__:"  # replay-tracking keys; never exposed
+
+# Prometheus' staleness marker, a NaN with this exact bit pattern. Remote write
+# receivers treat it as "this series ended" instead of holding its last value.
+STALE_NAN = struct.unpack("<d", struct.pack("<Q", 0x7FF0000000000002))[0]
+
 _PROCESS_START = time.time()
 
 # Readings stamped this far in the future are treated as clock skew.
@@ -172,6 +182,20 @@ def format_value(value):
 
 def format_bound(bound):
     return "+Inf" if math.isinf(bound) else repr(float(bound))
+
+
+def _exposition_order(item):
+    """Sort by name and labels, with histogram buckets in increasing le order.
+
+    Plain string order would put le="+Inf" first and "10.0" before "5.0".
+    """
+    (name, labels), _entry = item
+    if name.endswith("_bucket"):
+        le = dict(labels).get("le")
+        if le is not None:
+            rest = tuple(pair for pair in labels if pair[0] != "le")
+            return (name, rest, math.inf if le == "+Inf" else float(le))
+    return (name, labels, 0.0)
 
 
 def process_exposition():
@@ -324,6 +348,8 @@ class MetricStore:
                 # neither counts again nor moves the series past later readings.
                 if self._is_counted_replay(measurement, counted, fields, label_items, reading_ts):
                     continue
+                if self._is_derived_replay(measurement, label_items, reading_ts):
+                    continue
                 # Whether this is a reading newer than the last one; histograms,
                 # summaries and event totals count each reading once.
                 is_new_reading = False
@@ -379,6 +405,12 @@ class MetricStore:
                         order_ts,
                         now,
                     )
+                # A future-dated reading gets the clock's time, so a replay of it
+                # later would look new; remember it so derived series count it once.
+                if corrected and is_new_reading and measurement in DERIVED_MEASUREMENTS:
+                    self._remember_future_reading(
+                        (_READINGS_PREFIX + measurement, label_items), reading_ts, now
+                    )
 
     # Derived series
 
@@ -420,9 +452,17 @@ class MetricStore:
             if entry is not None and order_ts < entry[1]:
                 return  # older than the value we hold
             self._latest.pop(previous, None)
-            self._last_sent.pop(previous, None)
+            # End the old series for remote write receivers too; without a
+            # staleness marker they keep returning it until their lookback ends.
+            self._enqueue_stale(previous, sample_ts)
         if self._record(key, 1.0, sample_ts, order_ts, now) or key in self._latest:
             self._info_current[base] = key
+
+    def _is_derived_replay(self, measurement, label_items, reading_ts):
+        if measurement not in DERIVED_MEASUREMENTS:
+            return False
+        key = (_READINGS_PREFIX + measurement, label_items)
+        return reading_ts in self._counted_reading.get(key, ())
 
     def _is_counted_replay(self, measurement, counted, fields, label_items, reading_ts):
         for field in counted:
@@ -485,7 +525,19 @@ class MetricStore:
         self._enqueue(key, total, sample_ts)
         return True
 
+    def _enqueue_stale(self, key, sample_ts):
+        """Queue a staleness marker after the series' last queued or sent sample."""
+        if not self.queue_samples:
+            return
+        last = max(
+            [self._last_sent.get(key, -1)] + [ts for k, _v, ts in self._queue if k == key]
+        )
+        self._enqueue_ms(key, STALE_NAN, max(int(sample_ts * 1000), last + 1))
+
     def _enqueue(self, key, value, sample_ts):
+        self._enqueue_ms(key, value, int(sample_ts * 1000))
+
+    def _enqueue_ms(self, key, value, ts_ms):
         if self.queue_samples:
             if len(self._queue) >= self.max_queued_samples:
                 del self._queue[: len(self._queue) // 10 or 1]
@@ -495,7 +547,7 @@ class MetricStore:
                         "oldest samples."
                     )
                     self._warned_queue = True
-            self._queue.append((key, value, int(sample_ts * 1000)))
+            self._queue.append((key, value, ts_ms))
 
     # Output
 
@@ -508,6 +560,20 @@ class MetricStore:
                 self._counted_reading.pop(key, None)
             for base in [b for b, k in self._info_current.items() if k not in self._latest]:
                 del self._info_current[base]
+            # Retired series (replaced info values) keep a last-sent time only
+            # until their staleness marker is sent.
+            queued = {k for k, _v, _ts in self._queue}
+            for key in [k for k in self._last_sent if k not in self._latest and k not in queued]:
+                del self._last_sent[key]
+            # A remembered future-dated reading older than max_sample_age is
+            # dropped as too old before replay tracking matters.
+            age_cutoff = self.clock() - self.max_sample_age
+            for key in [
+                k
+                for k, seen in self._counted_reading.items()
+                if k[0].startswith(_READINGS_PREFIX) and (not seen or max(seen) < age_cutoff)
+            ]:
+                del self._counted_reading[key]
 
     def series_count(self):
         with self._lock:
@@ -517,7 +583,7 @@ class MetricStore:
         """Render current values in the Prometheus text format."""
         self.prune()
         with self._lock:
-            items = sorted(self._latest.items())
+            items = sorted(self._latest.items(), key=_exposition_order)
         lines = []
         current_family = None
         for (name, labels), (value, _order, _updated) in items:
