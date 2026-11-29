@@ -115,8 +115,9 @@ text:
 | --- | --- | --- |
 | `weatherflow_evt_strike_distance_km` | histogram (`_bucket`, `_sum`, `_count`) | Strike-distance heat maps: `sum by (le) (increase(..._bucket[$__interval]))` |
 | `weatherflow_evt_strike_events_total`, `weatherflow_evt_precip_events_total` | counter | Strikes and rain starts, one per event |
-| `weatherflow_rapid_wind_wind_speed_samples` | summary (`_sum`, `_count`) | Average of every rapid wind reading over a range, not just the scraped ones: `increase(_sum[1m]) / increase(_count[1m])` |
+| `weatherflow_rapid_wind_wind_speed_samples` | summary (`_sum`, `_count`) | Average of every rapid wind reading over a range, not just the scraped ones: `increase(_sum[$__rate_interval]) / increase(_count[$__rate_interval])` (the range needs at least two scrapes) |
 | `weatherflow_device_status_sensor_<flag>`, `weatherflow_device_status_sensors_ok` | gauge, 0 or 1 | The `sensor_status` bitmask split into flags (`lightning_failed`, `wind_failed`, ...), since PromQL has no bitwise operators |
+| `<counter>_created` | gauge | When each counter, histogram or summary started (seconds since the epoch), so dashboards can tell a new counter from one back after a collection gap |
 | `<measurement>_<field>_info{value="..."}` | gauge, always 1 | Latest text value of `conditions`, `icon`, `precip_type`, `precip_icon`, `pressure_trend` and `wind_direction_cardinal` |
 | `process_start_time_seconds`, `process_cpu_seconds_total`, `process_resident_memory_bytes` | gauge, counter | The collector process; scrape endpoint only. `changes(process_start_time_seconds[$__range])` counts restarts |
 
@@ -130,7 +131,13 @@ Other settings, with defaults:
 | `MAX_SAMPLE_AGE` (seconds; older observations are skipped; keep it above the REST observations interval) | 600, or twice the REST observations interval if that is more |
 | `MAX_SERIES` | 10000 |
 
-Prometheus versions of the dashboards are in `grafana/dashboards/prometheus`: current conditions, forecast, and collector health. Import them into Grafana and pick your Prometheus data source when asked. They are built by `scripts/build_prometheus_dashboards.py`; edit that script and rerun it rather than editing the JSON, and a test checks the two match. Values are in the units the Tempest reports (Celsius, m/s, mb, mm), so change a panel's unit in Grafana if you prefer others.
+Prometheus versions of the dashboards are in `grafana/dashboards/prometheus`, matching the InfluxDB set: Overview, Current Conditions, Today So Far, Rain and Lightning (with the strike-distance heat map), Forecast, Forecast vs Observed, Historical, Device Details, Collector Health and System Stats. Import them into Grafana, then choose your Prometheus data source in each dashboard's Data source picker.
+
+They come in two sets with different UIDs, each linking only to its own: `grafana/dashboards/prometheus/` in the units the Tempest reports (Celsius, m/s, mb, mm, km), and `grafana/dashboards/prometheus/imperial/` in Fahrenheit, mph, inHg, inches and miles, converted in the queries. Import the set you want.
+
+System Stats also asks for a Prometheus data source with cAdvisor container metrics and a Loki data source with the collector container's logs, such as the ones Grafana Alloy sends to Grafana Cloud; its container panels and logs stay empty without them. Historical can only show what the Prometheus store holds, from when the Prometheus output was turned on. Device Details shows the station's `sensor_status` flags as reported; some firmware sets them while every reading is normal, so they are not drawn as failures.
+
+The dashboards are built by `scripts/build_prometheus_dashboards.py`; edit that script and rerun it rather than editing the JSON, and a test checks the two match.
 
 ## Websocket server
 

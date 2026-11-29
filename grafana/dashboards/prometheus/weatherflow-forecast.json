@@ -5,6 +5,7 @@
   "tags": [
     "weatherflow",
     "prometheus",
+    "metric",
     "forecast"
   ],
   "editable": true,
@@ -35,16 +36,40 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, station_name)",
-          "refId": "StationName"
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
+          "refId": "station_name"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, station_name)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed|device_status_uptime|hub_status_uptime)\"}, station_name)",
         "refresh": 2,
-        "includeAll": true,
-        "multi": true,
         "current": {},
         "sort": 1,
-        "hide": 0
+        "hide": 0,
+        "includeAll": true,
+        "multi": true
+      },
+      {
+        "name": "collector_type",
+        "label": "Source",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
+          "refId": "collector_type"
+        },
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
+        "refresh": 2,
+        "current": {
+          "text": "primary",
+          "value": "primary"
+        },
+        "sort": 1,
+        "hide": 0,
+        "description": "primary is the source set by WEATHERFLOW_COLLECTOR_PRIMARY_SOURCE.",
+        "includeAll": false,
+        "multi": false
       }
     ]
   },
@@ -56,7 +81,8 @@
       "type": "dashboards",
       "tags": [
         "weatherflow",
-        "prometheus"
+        "prometheus",
+        "metric"
       ],
       "asDropdown": true,
       "title": "WeatherFlow",
@@ -677,8 +703,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=\"primary\"}",
-          "legendFormat": "Observed",
+          "expr": "weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
+          "legendFormat": "{{station_name}} Observed",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -690,7 +716,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_forecast_hourly_air_temperature{station_name=~\"$station_name\",hours_ahead=\"1\"} offset 1h",
-          "legendFormat": "Forecast 1h ahead",
+          "legendFormat": "{{station_name}} Forecast 1h ahead",
           "refId": "B",
           "instant": false,
           "range": true,
