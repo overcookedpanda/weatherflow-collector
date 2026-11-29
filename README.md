@@ -130,7 +130,13 @@ Other settings, with defaults:
 | `MAX_SAMPLE_AGE` (seconds; older observations are skipped; keep it above the REST observations interval) | 600, or twice the REST observations interval if that is more |
 | `MAX_SERIES` | 10000 |
 
-Prometheus versions of the dashboards are in `grafana/dashboards/prometheus`: current conditions, forecast, and collector health. Import them into Grafana and pick your Prometheus data source when asked. They are built by `scripts/build_prometheus_dashboards.py`; edit that script and rerun it rather than editing the JSON, and a test checks the two match. Values are in the units the Tempest reports (Celsius, m/s, mb, mm), so change a panel's unit in Grafana if you prefer others.
+Prometheus versions of the dashboards are in `grafana/dashboards/prometheus`, matching the InfluxDB set: Overview, Current Conditions, Today So Far, Rain and Lightning (with the strike-distance heat map), Forecast, Forecast vs Observed, Historical, Device Details, Collector Health and System Stats. Import them into Grafana and pick your Prometheus data source when asked.
+
+They come in two sets with different UIDs, each linking only to its own: `grafana/dashboards/prometheus/` in the units the Tempest reports (Celsius, m/s, mb, mm, km), and `grafana/dashboards/prometheus/imperial/` in Fahrenheit, mph, inHg, inches and miles, converted in the queries. Import the set you want.
+
+System Stats also asks for a Prometheus data source with cAdvisor container metrics and a Loki data source with the collector container's logs, such as the ones Grafana Alloy sends to Grafana Cloud; its container panels and logs stay empty without them. Historical can only show what the Prometheus store holds, from when the Prometheus output was turned on. Device Details shows the station's `sensor_status` flags as reported; some firmware sets them while every reading is normal, so they are not drawn as failures.
+
+The dashboards are built by `scripts/build_prometheus_dashboards.py`; edit that script and rerun it rather than editing the JSON, and a test checks the two match.
 
 ## Websocket server
 
