@@ -105,8 +105,22 @@ with `WEATHERFLOW_COLLECTOR_STORAGE_PROMETHEUS_DROP_LABELS`. History imported
 with the REST import collector is not sent, since Prometheus stores rarely
 accept old samples. Each observation type also gets
 `<measurement>_observed_timestamp_seconds`, the time of its latest reading, and
-lightning strikes get a running total, `weatherflow_obs_lightning_strike_count_total`,
-to use with `increase()`. Other settings, with defaults:
+lightning strikes and rain get running totals, `weatherflow_obs_lightning_strike_count_total`
+and `weatherflow_obs_rain_accumulated_total` (mm), to use with `increase()`.
+
+A few more series cover what the InfluxDB dashboards draw from raw events and
+text:
+
+| Series | Type | Use |
+| --- | --- | --- |
+| `weatherflow_evt_strike_distance_km` | histogram (`_bucket`, `_sum`, `_count`) | Strike-distance heat maps: `sum by (le) (increase(..._bucket[$__interval]))` |
+| `weatherflow_evt_strike_events_total`, `weatherflow_evt_precip_events_total` | counter | Strikes and rain starts, one per event |
+| `weatherflow_rapid_wind_wind_speed_samples` | summary (`_sum`, `_count`) | Average of every rapid wind reading over a range, not just the scraped ones: `increase(_sum[1m]) / increase(_count[1m])` |
+| `weatherflow_device_status_sensor_<flag>`, `weatherflow_device_status_sensors_ok` | gauge, 0 or 1 | The `sensor_status` bitmask split into flags (`lightning_failed`, `wind_failed`, ...), since PromQL has no bitwise operators |
+| `<measurement>_<field>_info{value="..."}` | gauge, always 1 | Latest text value of `conditions`, `icon`, `precip_type`, `precip_icon`, `pressure_trend` and `wind_direction_cardinal` |
+| `process_start_time_seconds`, `process_cpu_seconds_total`, `process_resident_memory_bytes` | gauge, counter | The collector process; scrape endpoint only. `changes(process_start_time_seconds[$__range])` counts restarts |
+
+Other settings, with defaults:
 
 | Setting (prefix `WEATHERFLOW_COLLECTOR_STORAGE_PROMETHEUS_`) | Default |
 | --- | --- |

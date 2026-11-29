@@ -21,12 +21,26 @@ reshaped:
 - Per-reading counts, such as lightning strikes, also get a running total,
   <measurement>_<field>_total, that grows once per new reading. Summing the
   gauge over time would count a held value once per scrape.
+- Events (lightning strikes, rain starting) get <measurement>_events_total,
+  one per new event.
+- Each strike's distance also goes into a histogram,
+  weatherflow_evt_strike_distance_km, for strike-distance heat maps.
+- Rapid wind readings (every few seconds, faster than a scrape) add to a
+  summary, weatherflow_rapid_wind_wind_speed_samples, so
+  increase(_sum) / increase(_count) averages every reading over any range.
+- The device's sensor_status bitmask is also split into one 0/1 gauge per
+  flag, weatherflow_device_status_sensor_<flag>, plus
+  weatherflow_device_status_sensors_ok, since PromQL has no bitwise operators.
+- Text fields such as forecast conditions and icons become info series,
+  <measurement>_<field>_info{value="..."} 1, holding only the latest value.
 
 It is standard library only, so it can be tested without the web stack.
 """
 
 import math
+import os
 import re
+import struct
 import threading
 import time
 
@@ -42,9 +56,70 @@ SKIPPED_FIELDS = {"timestamp", "time"}
 
 # Fields that count events in each reading; each also gets a running total.
 COUNTED_FIELDS = {
-    "weatherflow_obs": {"lightning_strike_count"},
+    # rain_accumulated is the rain in each reading's interval, so its total
+    # gives rain over any range: increase(..._rain_accumulated_total[1d]).
+    "weatherflow_obs": {"lightning_strike_count", "rain_accumulated"},
 }
 OBSERVED_TIMESTAMP_SUFFIX = "observed_timestamp_seconds"
+
+# Event measurements; each new event adds one to <measurement>_events_total.
+EVENT_MEASUREMENTS = {"weatherflow_evt_strike", "weatherflow_evt_precip"}
+
+# Fields also recorded as histograms: measurement -> field -> (name, bounds).
+# The strike bounds are the distances, in km, a Tempest reports, so each
+# bucket holds one reported distance.
+HISTOGRAM_FIELDS = {
+    "weatherflow_evt_strike": {
+        "distance": (
+            "weatherflow_evt_strike_distance_km",
+            (1, 5, 6, 8, 10, 12, 13, 14, 17, 20, 24, 27, 31, 34, 37, 40),
+        ),
+    },
+}
+
+# Fields that change faster than a scrape: measurement -> field -> summary name.
+SUMMED_FIELDS = {
+    "weatherflow_rapid_wind": {"wind_speed": "weatherflow_rapid_wind_wind_speed_samples"},
+}
+
+# Bits of the device's sensor_status (WeatherFlow UDP API, device_status).
+DEVICE_STATUS = "weatherflow_device_status"
+SENSOR_STATUS_FLAGS = {
+    "lightning_failed": 0x1,
+    "lightning_noise": 0x2,
+    "lightning_disturber": 0x4,
+    "pressure_failed": 0x8,
+    "temperature_failed": 0x10,
+    "rh_failed": 0x20,
+    "wind_failed": 0x40,
+    "precip_failed": 0x80,
+    "light_uv_failed": 0x100,
+    "power_booster_depleted": 0x8000,
+    "power_booster_shore_power": 0x10000,
+}
+SENSOR_FAILURE_MASK = 0x1FF  # the sensor bits; the rest describe power
+
+# Text fields kept as info series. Others (serial numbers, firmware strings)
+# are already labels or not useful, so they stay dropped.
+INFO_FIELDS = {
+    "conditions",
+    "icon",
+    "precip_icon",
+    "precip_type",
+    "pressure_trend",
+    "wind_direction_cardinal",
+}
+
+# Measurements with derived series (histograms, summaries, event totals),
+# which count each reading once and so need replay protection.
+DERIVED_MEASUREMENTS = EVENT_MEASUREMENTS | set(HISTOGRAM_FIELDS) | set(SUMMED_FIELDS)
+_READINGS_PREFIX = "__readings__:"  # replay-tracking keys; never exposed
+
+# Prometheus' staleness marker, a NaN with this exact bit pattern. Remote write
+# receivers treat it as "this series ended" instead of holding its last value.
+STALE_NAN = struct.unpack("<d", struct.pack("<Q", 0x7FF0000000000002))[0]
+
+_PROCESS_START = time.time()
 
 # Readings stamped this far in the future are treated as clock skew.
 FUTURE_TOLERANCE_SECONDS = 300
@@ -105,6 +180,49 @@ def format_value(value):
     return repr(float(value))
 
 
+def format_bound(bound):
+    return "+Inf" if math.isinf(bound) else repr(float(bound))
+
+
+def _exposition_order(item):
+    """Sort by name and labels, with histogram buckets in increasing le order.
+
+    Plain string order would put le="+Inf" first and "10.0" before "5.0".
+    """
+    (name, labels), _entry = item
+    if name.endswith("_bucket"):
+        le = dict(labels).get("le")
+        if le is not None:
+            rest = tuple(pair for pair in labels if pair[0] != "le")
+            return (name, rest, math.inf if le == "+Inf" else float(le))
+    return (name, labels, 0.0)
+
+
+def process_exposition():
+    """The collector's own process metrics, for the scrape endpoint.
+
+    process_start_time_seconds lets dashboards count restarts with changes().
+    """
+    times = os.times()
+    lines = [
+        "# TYPE process_start_time_seconds gauge",
+        f"process_start_time_seconds {format_value(_PROCESS_START)}",
+        "# TYPE process_cpu_seconds_total counter",
+        f"process_cpu_seconds_total {format_value(times.user + times.system)}",
+    ]
+    try:
+        with open("/proc/self/statm") as statm:
+            pages = int(statm.read().split()[1])
+        rss = pages * os.sysconf("SC_PAGE_SIZE")
+        lines += [
+            "# TYPE process_resident_memory_bytes gauge",
+            f"process_resident_memory_bytes {format_value(rss)}",
+        ]
+    except (OSError, ValueError, IndexError, AttributeError):
+        pass  # not Linux
+    return "\n".join(lines) + "\n"
+
+
 class MetricStore:
     """Latest value per series, plus a queue of samples for remote write."""
 
@@ -139,6 +257,11 @@ class MetricStore:
         self._warned_queue = False
         self._warned_future = False
         self._counter_names = set()
+        self._family_types = {}  # histogram/summary base name -> type
+        # (info name, labels without value) -> key of the current info series
+        self._info_current = {}
+        # retired info series key -> timestamp (ms) of its staleness marker
+        self._stale_ts = {}
         # total key -> set of future-dated reading times counted into it
         self._counted_reading = {}
 
@@ -227,11 +350,29 @@ class MetricStore:
                 # neither counts again nor moves the series past later readings.
                 if self._is_counted_replay(measurement, counted, fields, label_items, reading_ts):
                     continue
+                if self._is_derived_replay(measurement, label_items, reading_ts):
+                    continue
+                # Whether this is a reading newer than the last one; histograms,
+                # summaries and event totals count each reading once.
+                is_new_reading = False
                 if is_observation:
                     name = metric_name(measurement, OBSERVED_TIMESTAMP_SUFFIX)
-                    self._record((name, label_items), sample_ts, sample_ts, order_ts, now)
+                    is_new_reading = self._record(
+                        (name, label_items), sample_ts, sample_ts, order_ts, now
+                    )
                 for field, raw in fields.items():
                     if field in SKIPPED_FIELDS:
+                        continue
+                    if isinstance(raw, str):
+                        if field in INFO_FIELDS and raw:
+                            self._record_info(
+                                metric_name(measurement, field) + "_info",
+                                label_items,
+                                raw,
+                                sample_ts,
+                                order_ts,
+                                now,
+                            )
                         continue
                     value = sample_value(raw)
                     if value is None:
@@ -245,6 +386,91 @@ class MetricStore:
                             and corrected
                         ):
                             self._remember_future_reading(total_key, reading_ts, now)
+                    if is_new_reading:
+                        histogram = HISTOGRAM_FIELDS.get(measurement, {}).get(field)
+                        if histogram:
+                            self._observe_histogram(
+                                *histogram, label_items, value, sample_ts, order_ts, now
+                            )
+                        summary = SUMMED_FIELDS.get(measurement, {}).get(field)
+                        if summary:
+                            self._observe_summary(
+                                summary, label_items, value, sample_ts, order_ts, now
+                            )
+                    if measurement == DEVICE_STATUS and field == "sensor_status":
+                        self._record_sensor_flags(label_items, value, sample_ts, order_ts, now)
+                if measurement in EVENT_MEASUREMENTS and is_new_reading:
+                    self._add_to_total(
+                        (metric_name(measurement, "events_total"), label_items),
+                        1.0,
+                        sample_ts,
+                        order_ts,
+                        now,
+                    )
+                # A future-dated reading gets the clock's time, so a replay of it
+                # later would look new; remember it so derived series count it once.
+                if corrected and is_new_reading and measurement in DERIVED_MEASUREMENTS:
+                    self._remember_future_reading(
+                        (_READINGS_PREFIX + measurement, label_items), reading_ts, now
+                    )
+
+    # Derived series
+
+    def _observe_histogram(self, base, bounds, label_items, value, sample_ts, order_ts, now):
+        self._family_types[base] = "histogram"
+        for bound in (*bounds, math.inf):
+            key = (
+                base + "_bucket",
+                tuple(sorted((*label_items, ("le", format_bound(bound))))),
+            )
+            # Every bucket exists from the first event, so heat maps see zeros.
+            increment = 1.0 if value <= bound else 0.0
+            self._add_to_total(key, increment, sample_ts, order_ts, now)
+        self._add_to_total((base + "_sum", label_items), value, sample_ts, order_ts, now)
+        self._add_to_total((base + "_count", label_items), 1.0, sample_ts, order_ts, now)
+
+    def _observe_summary(self, base, label_items, value, sample_ts, order_ts, now):
+        self._family_types[base] = "summary"
+        self._add_to_total((base + "_sum", label_items), value, sample_ts, order_ts, now)
+        self._add_to_total((base + "_count", label_items), 1.0, sample_ts, order_ts, now)
+
+    def _record_sensor_flags(self, label_items, value, sample_ts, order_ts, now):
+        status = int(value)
+        for flag, bit in SENSOR_STATUS_FLAGS.items():
+            name = metric_name(DEVICE_STATUS, f"sensor_{flag}")
+            flag_value = 1.0 if status & bit else 0.0
+            self._record((name, label_items), flag_value, sample_ts, order_ts, now)
+        ok = 0.0 if status & SENSOR_FAILURE_MASK else 1.0
+        name = metric_name(DEVICE_STATUS, "sensors_ok")
+        self._record((name, label_items), ok, sample_ts, order_ts, now)
+
+    def _record_info(self, name, label_items, text, sample_ts, order_ts, now):
+        """Keep one info series per label set: the latest text value."""
+        base = (name, label_items)
+        key = (name, tuple(sorted((*label_items, ("value", text)))))
+        previous = self._info_current.get(base)
+        if previous is not None and previous != key:
+            entry = self._latest.get(previous)
+            if entry is not None and order_ts < entry[1]:
+                return  # older than the value we hold
+            self._latest.pop(previous, None)
+            # End the old series for remote write receivers too; without a
+            # staleness marker they keep returning it until their lookback ends.
+            self._enqueue_stale(previous, sample_ts)
+        # A value that comes back must follow its own staleness marker, or a
+        # remote write receiver would end up treating it as stale too.
+        sample_ms = int(sample_ts * 1000)
+        stale_ms = self._stale_ts.pop(key, None)
+        if stale_ms is not None and key not in self._latest:
+            sample_ms = max(sample_ms, stale_ms + 1)
+        if self._record(key, 1.0, sample_ts, order_ts, now, sample_ms) or key in self._latest:
+            self._info_current[base] = key
+
+    def _is_derived_replay(self, measurement, label_items, reading_ts):
+        if measurement not in DERIVED_MEASUREMENTS:
+            return False
+        key = (_READINGS_PREFIX + measurement, label_items)
+        return reading_ts in self._counted_reading.get(key, ())
 
     def _is_counted_replay(self, measurement, counted, fields, label_items, reading_ts):
         for field in counted:
@@ -283,7 +509,7 @@ class MetricStore:
             self._warned_full = True
         return False
 
-    def _record(self, key, value, sample_ts, order_ts, now):
+    def _record(self, key, value, sample_ts, order_ts, now, sample_ms=None):
         """Store a value; returns True when it is a newer reading than the last."""
         current = self._latest.get(key)
         if current is None:
@@ -293,7 +519,10 @@ class MetricStore:
             return False  # older than what we already have
         is_new = current is None or order_ts > current[1]
         self._latest[key] = [value, order_ts, now]
-        self._enqueue(key, value, sample_ts)
+        if sample_ms is None:
+            self._enqueue(key, value, sample_ts)
+        else:
+            self._enqueue_ms(key, value, sample_ms)
         return is_new
 
     def _add_to_total(self, key, increment, sample_ts, order_ts, now):
@@ -307,7 +536,21 @@ class MetricStore:
         self._enqueue(key, total, sample_ts)
         return True
 
+    def _enqueue_stale(self, key, sample_ts):
+        """Queue a staleness marker after the series' last queued or sent sample."""
+        if not self.queue_samples:
+            return
+        last = max(
+            [self._last_sent.get(key, -1)] + [ts for k, _v, ts in self._queue if k == key]
+        )
+        stale_ms = max(int(sample_ts * 1000), last + 1)
+        self._stale_ts[key] = stale_ms
+        self._enqueue_ms(key, STALE_NAN, stale_ms)
+
     def _enqueue(self, key, value, sample_ts):
+        self._enqueue_ms(key, value, int(sample_ts * 1000))
+
+    def _enqueue_ms(self, key, value, ts_ms):
         if self.queue_samples:
             if len(self._queue) >= self.max_queued_samples:
                 del self._queue[: len(self._queue) // 10 or 1]
@@ -317,7 +560,7 @@ class MetricStore:
                         "oldest samples."
                     )
                     self._warned_queue = True
-            self._queue.append((key, value, int(sample_ts * 1000)))
+            self._queue.append((key, value, ts_ms))
 
     # Output
 
@@ -328,6 +571,25 @@ class MetricStore:
                 del self._latest[key]
                 self._last_sent.pop(key, None)
                 self._counted_reading.pop(key, None)
+            for base in [b for b, k in self._info_current.items() if k not in self._latest]:
+                del self._info_current[base]
+            # Retired series (replaced info values) keep a last-sent time only
+            # until their staleness marker is sent.
+            queued = {k for k, _v, _ts in self._queue}
+            for key in [k for k in self._last_sent if k not in self._latest and k not in queued]:
+                del self._last_sent[key]
+            stale_cutoff_ms = (self.clock() - self.stale_after) * 1000
+            for key in [k for k, ts in self._stale_ts.items() if ts < stale_cutoff_ms]:
+                del self._stale_ts[key]
+            # A remembered future-dated reading older than max_sample_age is
+            # dropped as too old before replay tracking matters.
+            age_cutoff = self.clock() - self.max_sample_age
+            for key in [
+                k
+                for k, seen in self._counted_reading.items()
+                if k[0].startswith(_READINGS_PREFIX) and (not seen or max(seen) < age_cutoff)
+            ]:
+                del self._counted_reading[key]
 
     def series_count(self):
         with self._lock:
@@ -337,14 +599,14 @@ class MetricStore:
         """Render current values in the Prometheus text format."""
         self.prune()
         with self._lock:
-            items = sorted(self._latest.items())
+            items = sorted(self._latest.items(), key=_exposition_order)
         lines = []
-        current_name = None
+        current_family = None
         for (name, labels), (value, _order, _updated) in items:
-            if name != current_name:
-                kind = "counter" if name in self._counter_names else "gauge"
-                lines.append(f"# TYPE {name} {kind}")
-                current_name = name
+            family, kind = self._family(name)
+            if family != current_family:
+                lines.append(f"# TYPE {family} {kind}")
+                current_family = family
             if labels:
                 rendered = ",".join(
                     f'{k}="{escape_label_value(v)}"' for k, v in labels
@@ -353,6 +615,16 @@ class MetricStore:
             else:
                 lines.append(f"{name} {format_value(value)}")
         return "\n".join(lines) + "\n" if lines else ""
+
+    def _family(self, name):
+        """(metric family, TYPE) for a series name."""
+        for suffix in ("_bucket", "_sum", "_count"):
+            if name.endswith(suffix):
+                base = name[: -len(suffix)]
+                kind = self._family_types.get(base)
+                if kind and (suffix != "_bucket" or kind == "histogram"):
+                    return base, kind
+        return name, "counter" if name in self._counter_names else "gauge"
 
     def drain(self):
         """Take queued samples as [(labels, [(value, ts_ms), ...]), ...].
