@@ -5,6 +5,7 @@
   "tags": [
     "weatherflow",
     "prometheus",
+    "metric",
     "current"
   ],
   "editable": true,
@@ -36,20 +37,19 @@
         },
         "query": {
           "query": "label_values(weatherflow_obs_air_temperature, station_name)",
-          "refId": "StationName"
+          "refId": "station_name"
         },
         "definition": "label_values(weatherflow_obs_air_temperature, station_name)",
         "refresh": 2,
-        "includeAll": true,
-        "multi": true,
         "current": {},
         "sort": 1,
-        "hide": 0
+        "hide": 0,
+        "includeAll": true,
+        "multi": true
       },
       {
         "name": "collector_type",
         "label": "Source",
-        "description": "primary is the source set by WEATHERFLOW_COLLECTOR_PRIMARY_SOURCE.",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -57,7 +57,7 @@
         },
         "query": {
           "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
-          "refId": "CollectorType"
+          "refId": "collector_type"
         },
         "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
         "refresh": 2,
@@ -66,9 +66,10 @@
           "value": "primary"
         },
         "sort": 1,
+        "hide": 0,
+        "description": "primary is the source set by WEATHERFLOW_COLLECTOR_PRIMARY_SOURCE.",
         "includeAll": false,
-        "multi": false,
-        "hide": 0
+        "multi": false
       }
     ]
   },
@@ -80,7 +81,8 @@
       "type": "dashboards",
       "tags": [
         "weatherflow",
-        "prometheus"
+        "prometheus",
+        "metric"
       ],
       "asDropdown": true,
       "title": "WeatherFlow",
@@ -992,7 +994,8 @@
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 1
         },
         "overrides": []
       },
@@ -1099,7 +1102,7 @@
             "uid": "${datasource}"
           },
           "expr": "weatherflow_obs_lightning_strike_avg_distance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}",
-          "legendFormat": "Average distance (km)",
+          "legendFormat": "Average distance",
           "refId": "B",
           "instant": false,
           "range": true,
