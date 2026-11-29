@@ -55,7 +55,9 @@ SKIPPED_FIELDS = {"timestamp", "time"}
 
 # Fields that count events in each reading; each also gets a running total.
 COUNTED_FIELDS = {
-    "weatherflow_obs": {"lightning_strike_count"},
+    # rain_accumulated is the rain in each reading's interval, so its total
+    # gives rain over any range: increase(..._rain_accumulated_total[1d]).
+    "weatherflow_obs": {"lightning_strike_count", "rain_accumulated"},
 }
 OBSERVED_TIMESTAMP_SUFFIX = "observed_timestamp_seconds"
 

@@ -105,8 +105,8 @@ with `WEATHERFLOW_COLLECTOR_STORAGE_PROMETHEUS_DROP_LABELS`. History imported
 with the REST import collector is not sent, since Prometheus stores rarely
 accept old samples. Each observation type also gets
 `<measurement>_observed_timestamp_seconds`, the time of its latest reading, and
-lightning strikes get a running total, `weatherflow_obs_lightning_strike_count_total`,
-to use with `increase()`.
+lightning strikes and rain get running totals, `weatherflow_obs_lightning_strike_count_total`
+and `weatherflow_obs_rain_accumulated_total` (mm), to use with `increase()`.
 
 A few more series cover what the InfluxDB dashboards draw from raw events and
 text:

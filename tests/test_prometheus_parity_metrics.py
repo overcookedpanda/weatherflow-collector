@@ -156,3 +156,10 @@ def test_process_exposition():
     assert "# TYPE process_start_time_seconds gauge" in text
     assert "# TYPE process_cpu_seconds_total counter" in text
     assert text.endswith("\n")
+
+
+def test_rain_total_grows_once_per_reading():
+    store = make_store()
+    for ts, mm in ((NOW - 180, 0.2), (NOW - 180, 0.2), (NOW - 120, 0.5), (NOW - 60, 0.0)):
+        store.add_point("weatherflow_obs", TAGS, {"rain_accumulated": mm}, ts)
+    assert one(store, "weatherflow_obs_rain_accumulated_total") == 0.7
