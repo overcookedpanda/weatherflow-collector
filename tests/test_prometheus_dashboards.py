@@ -68,3 +68,41 @@ def test_temperature_differences_are_not_offset():
     assert units.temp_delta("x") == "((x) * 1.8)"
     assert units.temp("x") == "((x) * 1.8 + 32)"
     assert builder.Units(False).temp("x") == "x"
+
+
+def _exprs(board):
+    return [t["expr"] for p in board["panels"] for t in p.get("targets", [])]
+
+
+def test_counters_use_exact_minute_deltas_not_increase():
+    builder = load_builder()
+    units = builder.Units(False)
+    for build in (builder.rain_and_lightning, builder.today_so_far, builder.overview, builder.historical):
+        for expr in _exprs(build(units)):
+            if "_total" in expr or "_bucket" in expr or "_samples_" in expr:
+                assert "increase(" not in expr, expr
+                assert "offset 1m * 1 or" in expr, expr
+
+
+def test_rain_today_falls_back_to_the_total_since_local_midnight():
+    builder = load_builder()
+    assert "weatherflow_obs_rain_accumulated_total" in builder.RAIN_TODAY
+    assert "@ end()" in builder.RAIN_TODAY
+
+
+def test_comparison_dashboards_follow_the_source_selector():
+    builder = load_builder()
+    for build in (builder.forecast, builder.forecast_vs_observed):
+        board = build(builder.Units(False))
+        assert "collector_type" in {v["name"] for v in board["templating"]["list"]}
+        assert not any('collector_type="primary"' in e for e in _exprs(board))
+
+
+def test_system_stats_lets_users_pick_job_and_log_label():
+    builder = load_builder()
+    board = builder.system_stats(builder.Units(False))
+    names = {v["name"] for v in board["templating"]["list"]}
+    assert {"job", "log_label", "container"} <= names
+    exprs = _exprs(board)
+    assert all('job="weatherflow-collector"' not in e for e in exprs)
+    assert any('$log_label="$container"' in e for e in exprs)

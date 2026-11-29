@@ -206,8 +206,8 @@ def target(expr, legend="", ref="A", instant=False, fmt="time_series", ds=DS):
     }
 
 
-def stat(title, expr, unit, decimals=1, description="", legend="{{station_name}}", ds=DS):
-    return {
+def stat(title, expr, unit, decimals=1, description="", legend="{{station_name}}", ds=DS, no_value=None):
+    panel = {
         "type": "stat",
         "title": title,
         "description": description,
@@ -223,11 +223,14 @@ def stat(title, expr, unit, decimals=1, description="", legend="{{station_name}}
             "orientation": "auto",
         },
     }
+    if no_value:
+        panel["fieldConfig"]["defaults"]["noValue"] = no_value
+    return panel
 
 
 def text_stat(title, expr, description=""):
     """Shows the value label of an info series, such as "Partly Cloudy"."""
-    panel = stat(title, f"max by (value) ({expr})", "none", 0, description, legend="{{value}}")
+    panel = stat(title, f"max by (station_name, value) ({expr})", "none", 0, description, legend="{{value}}")
     panel["options"]["textMode"] = "name"
     panel["options"]["colorMode"] = "none"
     return panel
@@ -296,7 +299,7 @@ def flag_table(title, description=""):
     """The device's sensor_status bits, one row per flag, without alarm colors."""
     names = "|".join(SENSOR_FLAGS)
     expr = (
-        "max by (flag) (label_replace("
+        "max by (device_name, flag) (label_replace("
         f'{{__name__=~"weatherflow_device_status_sensor_({names})",{STATION}}}, '
         '"flag", "$1", "__name__", "weatherflow_device_status_sensor_(.+)"))'
     )
@@ -311,7 +314,7 @@ def flag_table(title, description=""):
                 "id": "organize",
                 "options": {
                     "excludeByName": {"Time": True},
-                    "renameByName": {"flag": "Flag", "Value": "Reported"},
+                    "renameByName": {"device_name": "Device", "flag": "Flag", "Value": "Reported"},
                 },
             }
         ],
@@ -439,24 +442,68 @@ def by_station(expr):
     return f"max by (station_name) ({expr})"
 
 
+def _minute_deltas(metric):
+    """Per-minute increases of a counter, never negative.
+
+    Summed over a range they add up exactly to the counter's growth: unlike
+    increase(), no change is lost between adjacent intervals, and a counter
+    whose first sample is already non-zero (the first strike) still counts,
+    since a missing earlier value counts as zero. A collector restart loses
+    at most that minute's events.
+    """
+    return f"clamp_min({metric} - ({metric} offset 1m * 1 or {metric} * 0), 0)"
+
+
+def counted(metric, window, by="station_name"):
+    """How much a counter grew over window (a duration or $__interval/$__range)."""
+    return f"sum by ({by}) (sum_over_time(({_minute_deltas(metric)})[{window}:1m]))"
+
+
+MIDNIGHT = f"max by (station_name) (weatherflow_forecast_current_day_start_local{{{STATION}}} @ end())"
+
+
+def counted_since_midnight(metric):
+    """How much a counter grew since the station's local midnight."""
+    return (
+        f"sum by (station_name) (sum_over_time((({_minute_deltas(metric)}) "
+        f"and on (station_name) ({MIDNIGHT} <= time()))[1d:1m]))"
+    )
+
+
+RAIN_TOTAL = f"weatherflow_obs_rain_accumulated_total{{{SEL}}}"
+# The daily gauge where the source reports one (REST, websocket); otherwise the
+# running total since local midnight (UDP observations carry no daily gauge).
 RAIN_TODAY = (
-    f"max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{{{SEL}}} "
-    f"or weatherflow_obs_local_day_rain_accumulation{{{SEL}}})"
+    f"(max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{{{SEL}}} "
+    f"or weatherflow_obs_local_day_rain_accumulation{{{SEL}}}) "
+    f"or {counted_since_midnight(RAIN_TOTAL)})"
 )
-STRIKE_BUCKETS = f"weatherflow_evt_strike_distance_km_bucket{{{SEL}}}"
-STRIKE_HEATMAP = f"sum by (le) (increase({STRIKE_BUCKETS}[$__interval]))"
-RAPID_WIND_AVG_1M = (
-    f"sum by (station_name) (increase(weatherflow_rapid_wind_wind_speed_samples_sum{{{SEL}}}[1m])) / "
-    f"sum by (station_name) (increase(weatherflow_rapid_wind_wind_speed_samples_count{{{SEL}}}[1m]))"
-)
+STRIKE_HEATMAP = counted(f"weatherflow_evt_strike_distance_km_bucket{{{SEL}}}", "$__interval", by="le")
+
+
+def rapid_wind_avg(window):
+    """Mean of every rapid wind reading over window, whatever the scrape interval."""
+    return (
+        f"{counted(f'weatherflow_rapid_wind_wind_speed_samples_sum{{{SEL}}}', window)} / "
+        f"{counted(f'weatherflow_rapid_wind_wind_speed_samples_count{{{SEL}}}', window)}"
+    )
 
 
 def rain_over(window):
-    return f"sum by (station_name) (increase(weatherflow_obs_rain_accumulated_total{{{SEL}}}[{window}]))"
+    return counted(RAIN_TOTAL, window)
 
 
 def strikes_over(window):
-    return f"sum by (station_name) (increase(weatherflow_evt_strike_events_total{{{SEL}}}[{window}]))"
+    return counted(f"weatherflow_evt_strike_events_total{{{SEL}}}", window)
+
+
+def current_info(field):
+    """Text from the current-conditions series, the one carrying station_id.
+
+    Today's daily forecast and the first hourly forecast share the measurement
+    with other labels; without the filter they would show beside it.
+    """
+    return f'weatherflow_forecast_current_{field}_info{{{STATION},station_id!=""}}'
 
 
 # ---- dashboards -------------------------------------------------------------
@@ -484,7 +531,7 @@ def current_conditions(u):
         layout.place(
             stat(
                 "Lightning strikes, last hour",
-                f"sum by (station_name) (increase(weatherflow_obs_lightning_strike_count_total{{{SEL}}}[1h]))",
+                counted(f"weatherflow_obs_lightning_strike_count_total{{{SEL}}}", "1h"),
                 "none",
                 0,
             ),
@@ -628,7 +675,7 @@ def forecast(u):
             timeseries(
                 "Temperature: forecast an hour earlier vs observed",
                 [
-                    (u.temp(f'weatherflow_obs_air_temperature{{{STATION},collector_type="primary"}}'), "Observed"),
+                    (u.temp(obs("air_temperature")), "Observed"),
                     (
                         u.temp(hourly("air_temperature", ',hours_ahead="1"') + " offset 1h"),
                         "Forecast 1h ahead",
@@ -648,7 +695,6 @@ def forecast(u):
         "Tempest forecasts from the collector's Prometheus output.",
         panels,
         ["forecast"],
-        include_collector_type=False,
     )
 
 
@@ -659,11 +705,12 @@ def collector_health(u):
         layout.place(
             stat(
                 "Seconds since last observation",
-                f"time() - max by (station_name) (weatherflow_obs_observed_timestamp_seconds{{{SEL}}})",
+                f"time() - max by (station_name) (max_over_time(weatherflow_obs_observed_timestamp_seconds{{{SEL}}}[24h]))",
                 "s",
                 0,
-                "Age of the station's latest reading, which keeps growing if the "
-                "station stops reporting even while Prometheus keeps scraping.",
+                "Age of the station's latest reading in the last 24 hours, which keeps "
+                "growing if the station stops reporting even while Prometheus keeps scraping.",
+                no_value="No reading in 24h",
             ),
             8,
             4,
@@ -671,9 +718,10 @@ def collector_health(u):
         layout.place(
             stat(
                 "Seconds since last rapid wind",
-                f"time() - max by (station_name) (weatherflow_rapid_wind_observed_timestamp_seconds{{{SEL}}})",
+                f"time() - max by (station_name) (max_over_time(weatherflow_rapid_wind_observed_timestamp_seconds{{{SEL}}}[24h]))",
                 "s",
                 0,
+                no_value="No reading in 24h",
             ),
             8,
             4,
@@ -752,7 +800,7 @@ def overview(u):
             4,
             5,
         ),
-        layout.place(text_stat("Sky", f"weatherflow_forecast_current_conditions_info{{{STATION}}}"), 4, 5),
+        layout.place(text_stat("Sky", current_info("conditions")), 4, 5),
         layout.place(stat("Humidity", by_station(obs("relative_humidity")), "percent", 0), 4, 4),
         layout.place(
             stat("Pressure", u.pressure(by_station(obs("calculated_sea_level_pressure"))), u.pressure_unit,
@@ -760,9 +808,9 @@ def overview(u):
             4,
             4,
         ),
-        layout.place(text_stat("Pressure trend", f"weatherflow_forecast_current_pressure_trend_info{{{STATION}}}"), 4, 4),
-        layout.place(stat("Wind", u.speed(by_station(RAPID_WIND_AVG_1M)), u.speed_unit,
-                          description="Average of every rapid wind reading over the last minute."), 4, 4),
+        layout.place(text_stat("Pressure trend", current_info("pressure_trend")), 4, 4),
+        layout.place(stat("Wind", u.speed(rapid_wind_avg("5m")), u.speed_unit,
+                          description="Average of every rapid wind reading over the last 5 minutes."), 4, 4),
         layout.place(stat("Wind direction", by_station(f"weatherflow_rapid_wind_wind_direction{{{SEL}}}"),
                           "degree", 0), 4, 4),
         layout.place(
@@ -803,8 +851,8 @@ def overview(u):
 def rain_and_lightning(u):
     layout = Layout()
     strike_avg = (
-        f"sum by (station_name) (increase(weatherflow_evt_strike_distance_km_sum{{{SEL}}}[$__range])) / "
-        f"sum by (station_name) (increase(weatherflow_evt_strike_distance_km_count{{{SEL}}}[$__range]))"
+        f"{counted(f'weatherflow_evt_strike_distance_km_sum{{{SEL}}}', '$__range')} / "
+        f"{counted(f'weatherflow_evt_strike_distance_km_count{{{SEL}}}', '$__range')}"
     )
     panels = [
         layout.row("Rain"),
@@ -817,7 +865,7 @@ def rain_and_lightning(u):
             6,
             4,
         ),
-        layout.place(stat("Rain starts", f"sum by (station_name) (increase(weatherflow_evt_precip_events_total{{{SEL}}}[$__range]))",
+        layout.place(stat("Rain starts", counted(f"weatherflow_evt_precip_events_total{{{SEL}}}", "$__range"),
                           "none", 0, "Rain-start events in the dashboard's time range."), 6, 4),
         layout.place(
             timeseries("Precipitation amounts", [(u.rain(rain_over("$__interval")), "Rain")], u.rain_unit,
@@ -866,8 +914,8 @@ def today_so_far(u):
     layout = Layout()
     panels = [
         layout.row("Today so far"),
-        layout.place(text_stat("Sky", f"weatherflow_forecast_current_conditions_info{{{STATION}}}"), 6, 4),
-        layout.place(text_stat("Pressure trend", f"weatherflow_forecast_current_pressure_trend_info{{{STATION}}}"), 6, 4),
+        layout.place(text_stat("Sky", current_info("conditions")), 6, 4),
+        layout.place(text_stat("Pressure trend", current_info("pressure_trend")), 6, 4),
         layout.place(stat("Wind direction (rapid)", by_station(f"weatherflow_rapid_wind_wind_direction{{{SEL}}}"),
                           "degree", 0), 6, 4),
         layout.place(stat("Rain today", u.rain(RAIN_TODAY), u.rain_unit, u.rain_decimals), 6, 4),
@@ -907,14 +955,16 @@ def today_so_far(u):
         layout.place(timeseries("Illuminance", [(obs("illuminance"), "Illuminance")], "lux"), 12, 8),
         layout.place(
             timeseries(
-                "Wind speed (rapid, 1-minute average)",
+                "Wind speed (rapid average)",
                 [
-                    (u.speed(RAPID_WIND_AVG_1M), "Rapid, 1m average"),
+                    (u.speed(rapid_wind_avg("$__interval")), "Rapid, interval average"),
                     (u.speed(obs("wind_gust")), "Gust"),
                     (u.speed(obs("wind_lull")), "Lull"),
                 ],
                 u.speed_unit,
-                "The rapid line averages every reading (about one per 3 seconds), not only scraped ones.",
+                "The rapid line averages every reading (about one per 3 seconds) in each interval, "
+                "not only scraped ones.",
+                interval="2m",
             ),
             24,
             8,
@@ -938,8 +988,9 @@ def device_details(u):
     layout = Layout()
     dev = lambda field: f"weatherflow_device_status_{field}{{{STATION}}}"  # noqa: E731
     hub = lambda field: f"weatherflow_hub_status_{field}{{{STATION}}}"  # noqa: E731
-    sensors_ok = stat("Sensors OK", by_station(dev("sensors_ok")), "none", 0,
-                      "1 when the station reports no sensor flags (sensor_status bits 0-8). "
+    by_device = lambda expr: f"max by (device_name) ({expr})"  # noqa: E731
+    sensors_ok = stat("Sensors OK", f'min by (station_name) ({dev("sensors_ok")})', "none", 0,
+                      "1 when no device at the station reports a sensor flag (sensor_status bits 0-8). "
                       "Some firmware versions set these bits while every reading is normal, "
                       "so check the readings before treating a flag as a failure.")
     sensors_ok["options"]["colorMode"] = "none"
@@ -949,18 +1000,23 @@ def device_details(u):
     panels = [
         layout.row("Station"),
         layout.place(sensors_ok, 6, 4),
-        layout.place(stat("sensor_status", by_station(dev("sensor_status")), "none", 0,
-                          "Raw bitmask from the station's device_status message."), 6, 4),
-        layout.place(stat("Uptime", by_station(dev("uptime")), "s", 0), 6, 4),
-        layout.place(stat("Firmware", by_station(dev("firmware_revision")), "none", 0), 6, 4),
+        layout.place(stat("sensor_status", by_device(dev("sensor_status")), "none", 0,
+                          "Raw bitmask from each device's device_status message.",
+                          legend="{{device_name}}"), 6, 4),
+        layout.place(stat("Uptime", by_device(dev("uptime")), "s", 0, legend="{{device_name}}"), 6, 4),
+        layout.place(stat("Firmware", by_device(dev("firmware_revision")), "none", 0, legend="{{device_name}}"), 6, 4),
         layout.place(
-            timeseries("Battery voltage", [(by_station(dev("voltage")), "Voltage")], "volt", decimals=2),
+            timeseries("Battery voltage", [(by_device(dev("voltage")), "{{device_name}}")], "volt", decimals=2),
             12,
             8,
         ),
         layout.place(
-            timeseries("RSSI", [(by_station(dev("rssi")), "Station"), (by_station(dev("hub_rssi")), "Hub, seen by station")],
-                       "dBm", decimals=0),
+            timeseries(
+                "RSSI",
+                [(by_device(dev("rssi")), "{{device_name}}"), (by_device(dev("hub_rssi")), "Hub, seen by {{device_name}}")],
+                "dBm",
+                decimals=0,
+            ),
             12,
             8,
         ),
@@ -1084,7 +1140,6 @@ def historical(u):
 
 def forecast_vs_observed(u):
     layout = Layout()
-    obs_primary = lambda field: f'weatherflow_obs_{field}{{{STATION},collector_type="primary"}}'  # noqa: E731
 
     def fc(field):
         return f'weatherflow_forecast_hourly_{field}{{{STATION},hours_ahead="$hours_ahead"}} offset ${{hours_ahead}}h'
@@ -1094,30 +1149,31 @@ def forecast_vs_observed(u):
             title,
             [(convert(by_station(obs_expr)), "Observed"), (convert(by_station(fc(fc_expr))), "Forecast")],
             unit,
-            "Each observation against the forecast made $hours_ahead hours before it.",
+            "Each observation against the forecast made $hours_ahead hours before it. Forecasts "
+            "are matched by their lead time rounded to the hour, so a pairing can be up to "
+            "30 minutes off.",
             decimals=decimals,
         )
 
     panels = [
         layout.row("Forecast made $hours_ahead hours earlier vs observed"),
-        layout.place(pair("Temperature", obs_primary("air_temperature"), "air_temperature", u.temp_unit, u.temp), 12, 8),
-        layout.place(pair("Humidity", obs_primary("relative_humidity"), "relative_humidity", "percent"), 12, 8),
+        layout.place(pair("Temperature", obs("air_temperature"), "air_temperature", u.temp_unit, u.temp), 12, 8),
+        layout.place(pair("Humidity", obs("relative_humidity"), "relative_humidity", "percent"), 12, 8),
         layout.place(
-            pair("Pressure", obs_primary("calculated_sea_level_pressure"), "sea_level_pressure", u.pressure_unit,
+            pair("Pressure", obs("calculated_sea_level_pressure"), "sea_level_pressure", u.pressure_unit,
                  u.pressure, u.pressure_decimals),
             12,
             8,
         ),
-        layout.place(pair("Wind", obs_primary("wind_avg"), "wind_avg", u.speed_unit, u.speed), 12, 8),
-        layout.place(pair("UV", obs_primary("uv"), "uv", "none"), 12, 8),
+        layout.place(pair("Wind", obs("wind_avg"), "wind_avg", u.speed_unit, u.speed), 12, 8),
+        layout.place(pair("UV", obs("uv"), "uv", "none"), 12, 8),
         layout.place(
             timeseries(
                 "Precipitation",
                 [
                     (
                         u.rain(
-                            "sum by (station_name) (increase("
-                            f'weatherflow_obs_rain_accumulated_total{{{STATION},collector_type="primary"}}[1h]))'
+                            rain_over("1h")
                         ),
                         "Observed, last hour",
                     ),
@@ -1145,7 +1201,6 @@ def forecast_vs_observed(u):
         "How well the forecast matched what the station measured.",
         panels,
         ["forecast"],
-        include_collector_type=False,
         time_from="now-2d",
         extra_variables=[hours],
     )
@@ -1153,10 +1208,10 @@ def forecast_vs_observed(u):
 
 def system_stats(u):
     layout = Layout()
-    proc = 'job="weatherflow-collector"'
+    proc = 'job=~"$job"'
     # cAdvisor names Docker containers in `name`; Alloy's Docker log source in `container`.
     container = 'name="$container"'
-    log_stream = 'container="$container"'
+    log_stream = '$log_label="$container"'
     panels = [
         layout.row("Collector process"),
         layout.place(stat("Uptime", f"time() - max(process_start_time_seconds{{{proc}}})", "s", 0,
@@ -1222,8 +1277,19 @@ def system_stats(u):
         datasource_variable("infra_datasource", "Host metrics", "prometheus",
                             "Prometheus with cAdvisor container metrics (for example Grafana Cloud via Alloy)."),
         datasource_variable("logs_datasource", "Logs", "loki", "Loki with the collector container's logs."),
+        query_variable(
+            "job",
+            "Scrape job",
+            "process_start_time_seconds",
+            "job",
+            description="Job label your Prometheus or Alloy scrape gives the collector's endpoint.",
+            current={"text": "weatherflow-collector", "value": "weatherflow-collector"},
+        ),
         custom_variable("container", "Container", ["weatherflow-collector"], "weatherflow-collector",
-                        "Container name: cAdvisor's name label and the Loki container label."),
+                        "Container name, as in cAdvisor's name label and your Loki stream label."),
+        custom_variable("log_label", "Log label", ["container", "service_name"], "container",
+                        "Loki stream label holding the container name: container (for example from "
+                        "a discovery.relabel rule) or service_name (Grafana's Docker example)."),
     ]
     return dashboard(
         u,

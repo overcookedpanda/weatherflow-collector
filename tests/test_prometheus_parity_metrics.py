@@ -260,3 +260,18 @@ def test_info_value_that_comes_back_after_its_marker_was_sent():
     store.add_point("weatherflow_forecast_current", tags, {"conditions": "Clear"}, NOW)
     (value, ts), = _info_samples(store)["Clear"]
     assert value == 1.0 and ts > stale_ts
+
+
+def test_remote_write_resends_counters_on_every_push():
+    clock = Clock()
+    store = make_store(clock=clock, queue_samples=True)
+    strike(store, NOW - 5, 8)
+    store.add_point("weatherflow_obs", TAGS, {"air_temperature": 20.0}, NOW - 5)
+    store.drain()
+
+    clock.now += 30  # no new readings
+    sent = {labels["__name__"] for labels, _samples in store.drain()}
+    assert "weatherflow_evt_strike_events_total" in sent
+    assert "weatherflow_evt_strike_distance_km_bucket" in sent
+    assert "weatherflow_obs_air_temperature" not in sent  # gauges are not resent
+    assert store.drain() == []  # nothing new within the same millisecond

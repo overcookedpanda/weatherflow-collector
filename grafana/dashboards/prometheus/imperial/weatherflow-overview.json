@@ -373,7 +373,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (value) (weatherflow_forecast_current_conditions_info{station_name=~\"$station_name\"})",
+          "expr": "max by (station_name, value) (weatherflow_forecast_current_conditions_info{station_name=~\"$station_name\",station_id!=\"\"})",
           "legendFormat": "{{value}}",
           "refId": "A",
           "instant": true,
@@ -526,7 +526,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (value) (weatherflow_forecast_current_pressure_trend_info{station_name=~\"$station_name\"})",
+          "expr": "max by (station_name, value) (weatherflow_forecast_current_pressure_trend_info{station_name=~\"$station_name\",station_id!=\"\"})",
           "legendFormat": "{{value}}",
           "refId": "A",
           "instant": true,
@@ -566,7 +566,7 @@
     {
       "type": "stat",
       "title": "Wind",
-      "description": "Average of every rapid wind reading over the last minute.",
+      "description": "Average of every rapid wind reading over the last 5 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -577,7 +577,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (sum by (station_name) (increase(weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1m])) / sum by (station_name) (increase(weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1m])))) * 2.236936)",
+          "expr": "((sum by (station_name) (sum_over_time((clamp_min(weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[5m:1m])) / sum by (station_name) (sum_over_time((clamp_min(weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[5m:1m]))) * 2.236936)",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -730,7 +730,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 0.0393701)",
+          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[1d:1m])))) * 0.0393701)",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -781,7 +781,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (station_name) (increase(weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__range]))",
+          "expr": "sum by (station_name) (sum_over_time((clamp_min(weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[$__range:1m]))",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,

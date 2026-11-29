@@ -118,7 +118,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (value) (weatherflow_forecast_current_conditions_info{station_name=~\"$station_name\"})",
+          "expr": "max by (station_name, value) (weatherflow_forecast_current_conditions_info{station_name=~\"$station_name\",station_id!=\"\"})",
           "legendFormat": "{{value}}",
           "refId": "A",
           "instant": true,
@@ -169,7 +169,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (value) (weatherflow_forecast_current_pressure_trend_info{station_name=~\"$station_name\"})",
+          "expr": "max by (station_name, value) (weatherflow_forecast_current_pressure_trend_info{station_name=~\"$station_name\",station_id!=\"\"})",
           "legendFormat": "{{value}}",
           "refId": "A",
           "instant": true,
@@ -271,7 +271,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 0.0393701)",
+          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[1d:1m])))) * 0.0393701)",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -702,8 +702,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Wind speed (rapid, 1-minute average)",
-      "description": "The rapid line averages every reading (about one per 3 seconds), not only scraped ones.",
+      "title": "Wind speed (rapid average)",
+      "description": "The rapid line averages every reading (about one per 3 seconds) in each interval, not only scraped ones.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -714,8 +714,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((sum by (station_name) (increase(weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1m])) / sum by (station_name) (increase(weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1m]))) * 2.236936)",
-          "legendFormat": "Rapid, 1m average",
+          "expr": "((sum by (station_name) (sum_over_time((clamp_min(weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[$__interval:1m])) / sum by (station_name) (sum_over_time((clamp_min(weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[$__interval:1m]))) * 2.236936)",
+          "legendFormat": "Rapid, interval average",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -773,6 +773,7 @@
           "sort": "none"
         }
       },
+      "interval": "2m",
       "gridPos": {
         "x": 0,
         "y": 29,
@@ -795,7 +796,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 0.0393701)",
+          "expr": "(((max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[1d:1m])))) * 0.0393701)",
           "legendFormat": "Today",
           "refId": "A",
           "instant": false,
@@ -854,7 +855,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (le) (increase(weatherflow_evt_strike_distance_km_bucket{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
+          "expr": "sum by (le) (sum_over_time((clamp_min(weatherflow_evt_strike_distance_km_bucket{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_evt_strike_distance_km_bucket{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_evt_strike_distance_km_bucket{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[$__interval:1m]))",
           "legendFormat": "{{le}}",
           "refId": "A",
           "instant": false,

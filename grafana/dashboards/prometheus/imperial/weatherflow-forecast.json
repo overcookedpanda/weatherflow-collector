@@ -46,6 +46,30 @@
         "hide": 0,
         "includeAll": true,
         "multi": true
+      },
+      {
+        "name": "collector_type",
+        "label": "Source",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
+          "refId": "collector_type"
+        },
+        "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
+        "refresh": 2,
+        "current": {
+          "text": "primary",
+          "value": "primary"
+        },
+        "sort": 1,
+        "hide": 0,
+        "description": "primary is the source set by WEATHERFLOW_COLLECTOR_PRIMARY_SOURCE.",
+        "includeAll": false,
+        "multi": false
       }
     ]
   },
@@ -679,7 +703,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=\"primary\"}) * 1.8 + 32)",
+          "expr": "((weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) * 1.8 + 32)",
           "legendFormat": "Observed",
           "refId": "A",
           "instant": false,

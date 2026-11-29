@@ -66,9 +66,31 @@
         "hide": 0
       },
       {
+        "name": "job",
+        "label": "Scrape job",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(process_start_time_seconds, job)",
+          "refId": "job"
+        },
+        "definition": "label_values(process_start_time_seconds, job)",
+        "refresh": 2,
+        "current": {
+          "text": "weatherflow-collector",
+          "value": "weatherflow-collector"
+        },
+        "sort": 1,
+        "hide": 0,
+        "description": "Job label your Prometheus or Alloy scrape gives the collector's endpoint."
+      },
+      {
         "name": "container",
         "label": "Container",
-        "description": "Container name: cAdvisor's name label and the Loki container label.",
+        "description": "Container name, as in cAdvisor's name label and your Loki stream label.",
         "type": "custom",
         "query": "weatherflow-collector",
         "current": {
@@ -80,6 +102,30 @@
             "text": "weatherflow-collector",
             "value": "weatherflow-collector",
             "selected": true
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "log_label",
+        "label": "Log label",
+        "description": "Loki stream label holding the container name: container (for example from a discovery.relabel rule) or service_name (Grafana's Docker example).",
+        "type": "custom",
+        "query": "container,service_name",
+        "current": {
+          "text": "container",
+          "value": "container"
+        },
+        "options": [
+          {
+            "text": "container",
+            "value": "container",
+            "selected": true
+          },
+          {
+            "text": "service_name",
+            "value": "service_name",
+            "selected": false
           }
         ],
         "hide": 0
@@ -131,7 +177,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max(process_start_time_seconds{job=\"weatherflow-collector\"})",
+          "expr": "time() - max(process_start_time_seconds{job=~\"$job\"})",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -182,7 +228,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "changes(max(process_start_time_seconds{job=\"weatherflow-collector\"})[$__range:1m]) + 1",
+          "expr": "changes(max(process_start_time_seconds{job=~\"$job\"})[$__range:1m]) + 1",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -233,7 +279,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(process_resident_memory_bytes{job=\"weatherflow-collector\"})",
+          "expr": "max(process_resident_memory_bytes{job=~\"$job\"})",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -284,7 +330,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(process_cpu_seconds_total{job=\"weatherflow-collector\"}[5m])",
+          "expr": "rate(process_cpu_seconds_total{job=~\"$job\"}[5m])",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -671,7 +717,7 @@
             "type": "loki",
             "uid": "${logs_datasource}"
           },
-          "expr": "sum by (level) (count_over_time({container=\"$container\"} | regexp \"(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL)\" [$__interval]))",
+          "expr": "sum by (level) (count_over_time({$log_label=\"$container\"} | regexp \"(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL)\" [$__interval]))",
           "legendFormat": "{{level}}",
           "refId": "A",
           "range": true,
@@ -727,7 +773,7 @@
             "type": "loki",
             "uid": "${logs_datasource}"
           },
-          "expr": "{container=\"$container\"}",
+          "expr": "{$log_label=\"$container\"}",
           "refId": "A",
           "queryType": "range"
         }

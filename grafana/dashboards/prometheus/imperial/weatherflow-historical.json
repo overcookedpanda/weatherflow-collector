@@ -188,7 +188,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((sum by (station_name) (increase(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.0393701)",
+          "expr": "((sum by (station_name) (sum_over_time((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[$__interval:1m]))) * 0.0393701)",
           "legendFormat": "Rain",
           "refId": "A",
           "instant": false,

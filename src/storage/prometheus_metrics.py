@@ -649,6 +649,19 @@ class MetricStore:
                 series.append(
                     ({"__name__": name, **dict(labels)}, [(v, ts) for ts, v in kept])
                 )
+            # Counters only change when events happen. Resend their current
+            # value on every push, as a scrape would see it, so receivers hold
+            # a continuous series and per-interval differences stay exact.
+            if self.queue_samples:
+                now_ms = int(self.clock() * 1000)
+                for key, (value, _order, _updated) in self._latest.items():
+                    if key[0] not in self._counter_names or key in by_key:
+                        continue
+                    if now_ms <= self._last_sent.get(key, -1):
+                        continue
+                    self._last_sent[key] = now_ms
+                    name, labels = key
+                    series.append(({"__name__": name, **dict(labels)}, [(value, now_ms)]))
         return series
 
     def requeue(self, series):

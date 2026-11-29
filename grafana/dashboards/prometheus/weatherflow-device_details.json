@@ -83,7 +83,7 @@
     {
       "type": "stat",
       "title": "Sensors OK",
-      "description": "1 when the station reports no sensor flags (sensor_status bits 0-8). Some firmware versions set these bits while every reading is normal, so check the readings before treating a flag as a failure.",
+      "description": "1 when no device at the station reports a sensor flag (sensor_status bits 0-8). Some firmware versions set these bits while every reading is normal, so check the readings before treating a flag as a failure.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -94,7 +94,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_sensors_ok{station_name=~\"$station_name\"})",
+          "expr": "min by (station_name) (weatherflow_device_status_sensors_ok{station_name=~\"$station_name\"})",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -147,7 +147,7 @@
     {
       "type": "stat",
       "title": "sensor_status",
-      "description": "Raw bitmask from the station's device_status message.",
+      "description": "Raw bitmask from each device's device_status message.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -158,8 +158,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_sensor_status{station_name=~\"$station_name\"})",
-          "legendFormat": "{{station_name}}",
+          "expr": "max by (device_name) (weatherflow_device_status_sensor_status{station_name=~\"$station_name\"})",
+          "legendFormat": "{{device_name}}",
           "refId": "A",
           "instant": true,
           "range": false,
@@ -209,8 +209,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_uptime{station_name=~\"$station_name\"})",
-          "legendFormat": "{{station_name}}",
+          "expr": "max by (device_name) (weatherflow_device_status_uptime{station_name=~\"$station_name\"})",
+          "legendFormat": "{{device_name}}",
           "refId": "A",
           "instant": true,
           "range": false,
@@ -260,8 +260,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_firmware_revision{station_name=~\"$station_name\"})",
-          "legendFormat": "{{station_name}}",
+          "expr": "max by (device_name) (weatherflow_device_status_firmware_revision{station_name=~\"$station_name\"})",
+          "legendFormat": "{{device_name}}",
           "refId": "A",
           "instant": true,
           "range": false,
@@ -311,8 +311,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_voltage{station_name=~\"$station_name\"})",
-          "legendFormat": "Voltage",
+          "expr": "max by (device_name) (weatherflow_device_status_voltage{station_name=~\"$station_name\"})",
+          "legendFormat": "{{device_name}}",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -369,8 +369,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_rssi{station_name=~\"$station_name\"})",
-          "legendFormat": "Station",
+          "expr": "max by (device_name) (weatherflow_device_status_rssi{station_name=~\"$station_name\"})",
+          "legendFormat": "{{device_name}}",
           "refId": "A",
           "instant": false,
           "range": true,
@@ -381,8 +381,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_device_status_hub_rssi{station_name=~\"$station_name\"})",
-          "legendFormat": "Hub, seen by station",
+          "expr": "max by (device_name) (weatherflow_device_status_hub_rssi{station_name=~\"$station_name\"})",
+          "legendFormat": "Hub, seen by {{device_name}}",
           "refId": "B",
           "instant": false,
           "range": true,
@@ -439,7 +439,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (flag) (label_replace({__name__=~\"weatherflow_device_status_sensor_(lightning_failed|lightning_noise|lightning_disturber|pressure_failed|temperature_failed|rh_failed|wind_failed|precip_failed|light_uv_failed|power_booster_depleted|power_booster_shore_power)\",station_name=~\"$station_name\"}, \"flag\", \"$1\", \"__name__\", \"weatherflow_device_status_sensor_(.+)\"))",
+          "expr": "max by (device_name, flag) (label_replace({__name__=~\"weatherflow_device_status_sensor_(lightning_failed|lightning_noise|lightning_disturber|pressure_failed|temperature_failed|rh_failed|wind_failed|precip_failed|light_uv_failed|power_booster_depleted|power_booster_shore_power)\",station_name=~\"$station_name\"}, \"flag\", \"$1\", \"__name__\", \"weatherflow_device_status_sensor_(.+)\"))",
           "legendFormat": "",
           "refId": "A",
           "instant": true,
@@ -455,6 +455,7 @@
               "Time": true
             },
             "renameByName": {
+              "device_name": "Device",
               "flag": "Flag",
               "Value": "Reported"
             }

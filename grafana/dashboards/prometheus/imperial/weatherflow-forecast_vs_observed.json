@@ -48,6 +48,30 @@
         "multi": true
       },
       {
+        "name": "collector_type",
+        "label": "Source",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
+          "refId": "collector_type"
+        },
+        "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
+        "refresh": 2,
+        "current": {
+          "text": "primary",
+          "value": "primary"
+        },
+        "sort": 1,
+        "hide": 0,
+        "description": "primary is the source set by WEATHERFLOW_COLLECTOR_PRIMARY_SOURCE.",
+        "includeAll": false,
+        "multi": false
+      },
+      {
         "name": "hours_ahead",
         "label": "Hours ahead",
         "description": "How far ahead the compared forecast was made.",
@@ -122,7 +146,7 @@
     {
       "type": "timeseries",
       "title": "Temperature",
-      "description": "Each observation against the forecast made $hours_ahead hours before it.",
+      "description": "Each observation against the forecast made $hours_ahead hours before it. Forecasts are matched by their lead time rounded to the hour, so a pairing can be up to 30 minutes off.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -133,7 +157,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=\"primary\"})) * 1.8 + 32)",
+          "expr": "((max by (station_name) (weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 1.8 + 32)",
           "legendFormat": "Observed",
           "refId": "A",
           "instant": false,
@@ -191,7 +215,7 @@
     {
       "type": "timeseries",
       "title": "Humidity",
-      "description": "Each observation against the forecast made $hours_ahead hours before it.",
+      "description": "Each observation against the forecast made $hours_ahead hours before it. Forecasts are matched by their lead time rounded to the hour, so a pairing can be up to 30 minutes off.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -202,7 +226,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=\"primary\"})",
+          "expr": "max by (station_name) (weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})",
           "legendFormat": "Observed",
           "refId": "A",
           "instant": false,
@@ -260,7 +284,7 @@
     {
       "type": "timeseries",
       "title": "Pressure",
-      "description": "Each observation against the forecast made $hours_ahead hours before it.",
+      "description": "Each observation against the forecast made $hours_ahead hours before it. Forecasts are matched by their lead time rounded to the hour, so a pairing can be up to 30 minutes off.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -271,7 +295,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (weatherflow_obs_calculated_sea_level_pressure{station_name=~\"$station_name\",collector_type=\"primary\"})) * 0.02953)",
+          "expr": "((max by (station_name) (weatherflow_obs_calculated_sea_level_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 0.02953)",
           "legendFormat": "Observed",
           "refId": "A",
           "instant": false,
@@ -330,7 +354,7 @@
     {
       "type": "timeseries",
       "title": "Wind",
-      "description": "Each observation against the forecast made $hours_ahead hours before it.",
+      "description": "Each observation against the forecast made $hours_ahead hours before it. Forecasts are matched by their lead time rounded to the hour, so a pairing can be up to 30 minutes off.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -341,7 +365,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=\"primary\"})) * 2.236936)",
+          "expr": "((max by (station_name) (weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})) * 2.236936)",
           "legendFormat": "Observed",
           "refId": "A",
           "instant": false,
@@ -399,7 +423,7 @@
     {
       "type": "timeseries",
       "title": "UV",
-      "description": "Each observation against the forecast made $hours_ahead hours before it.",
+      "description": "Each observation against the forecast made $hours_ahead hours before it. Forecasts are matched by their lead time rounded to the hour, so a pairing can be up to 30 minutes off.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -410,7 +434,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (weatherflow_obs_uv{station_name=~\"$station_name\",collector_type=\"primary\"})",
+          "expr": "max by (station_name) (weatherflow_obs_uv{station_name=~\"$station_name\",collector_type=~\"$collector_type\"})",
           "legendFormat": "Observed",
           "refId": "A",
           "instant": false,
@@ -479,7 +503,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((sum by (station_name) (increase(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=\"primary\"}[1h]))) * 0.0393701)",
+          "expr": "((sum by (station_name) (sum_over_time((clamp_min(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} offset 1m * 1 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 0), 0))[1h:1m]))) * 0.0393701)",
           "legendFormat": "Observed, last hour",
           "refId": "A",
           "instant": false,
