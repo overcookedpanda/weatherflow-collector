@@ -106,3 +106,13 @@ def test_system_stats_lets_users_pick_job_and_log_label():
     exprs = _exprs(board)
     assert all('job="weatherflow-collector"' not in e for e in exprs)
     assert any('$log_label="$container"' in e for e in exprs)
+
+
+def test_counter_fallback_requires_a_recent_creation_time():
+    builder = load_builder()
+    expr = builder.counted('weatherflow_evt_strike_distance_km_bucket{station_name=~"$station_name"}', "5m", by="le")
+    assert 'weatherflow_evt_strike_distance_km_created{station_name=~"$station_name"}' in expr
+    assert "ignoring (le)" in expr and "> time() - 3600" in expr
+    assert builder._created_selector("weatherflow_obs_rain_accumulated_total{a=\"b\"}") == (
+        'weatherflow_obs_rain_accumulated_created{a="b"}'
+    )

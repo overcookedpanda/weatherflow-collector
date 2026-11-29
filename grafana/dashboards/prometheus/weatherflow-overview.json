@@ -56,10 +56,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
           "refId": "collector_type"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
         "refresh": 2,
         "current": {
           "text": "primary",
@@ -577,7 +577,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (station_name) (sum_over_time((((weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[5m:1m])) / sum by (station_name) (sum_over_time((((weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[5m:1m]))",
+          "expr": "sum by (station_name) (sum_over_time((((weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or (weatherflow_rapid_wind_wind_speed_samples_sum{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1 and ignoring (le) (last_over_time(weatherflow_rapid_wind_wind_speed_samples_created{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h]) > time() - 3600))))[5m:1m])) / sum by (station_name) (sum_over_time((((weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or (weatherflow_rapid_wind_wind_speed_samples_count{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1 and ignoring (le) (last_over_time(weatherflow_rapid_wind_wind_speed_samples_created{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h]) > time() - 3600))))[5m:1m]))",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -730,7 +730,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1)) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) <= time()))[26h:1m])))",
+          "expr": "(max by (station_name) (weatherflow_obs_local_daily_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} or weatherflow_obs_local_day_rain_accumulation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}) or sum by (station_name) (sum_over_time(((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1 and ignoring (le) (last_over_time(weatherflow_obs_rain_accumulated_created{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h]) > time() - 3600)))) and on (station_name) (max by (station_name) (weatherflow_forecast_current_day_start_local{station_name=~\"$station_name\"} @ end()) < time()))[26h:1m])))",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,
@@ -781,7 +781,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (station_name) (sum_over_time((((weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[$__range:1m]))",
+          "expr": "sum by (station_name) (sum_over_time((((weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or (weatherflow_evt_strike_events_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1 and ignoring (le) (last_over_time(weatherflow_evt_strike_events_created{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h]) > time() - 3600))))[$__range:1m]))",
           "legendFormat": "{{station_name}}",
           "refId": "A",
           "instant": true,

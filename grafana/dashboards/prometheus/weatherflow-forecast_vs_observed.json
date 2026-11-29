@@ -56,10 +56,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
           "refId": "collector_type"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
         "refresh": 2,
         "current": {
           "text": "primary",
@@ -503,7 +503,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[1h:1m]))",
+          "expr": "sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1 and ignoring (le) (last_over_time(weatherflow_obs_rain_accumulated_created{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h]) > time() - 3600))))[1h:1m]))",
           "legendFormat": "{{station_name}} Observed, last hour",
           "refId": "A",
           "instant": false,

@@ -305,3 +305,18 @@ def test_resend_follows_an_event_dropped_as_out_of_order():
         if labels["__name__"] == "weatherflow_evt_strike_events_total"
     }
     assert sent["weatherflow_evt_strike_events_total"][-1][0] == 2.0
+
+
+def test_counters_record_when_they_were_created():
+    clock = Clock()
+    store = make_store(clock=clock, stale_after=900)
+    strike(store, NOW - 5, 8)
+    store.add_point("weatherflow_obs", TAGS, {"lightning_strike_count": 2}, NOW - 5)
+    assert one(store, "weatherflow_evt_strike_events_created") == NOW
+    assert one(store, "weatherflow_evt_strike_distance_km_created") == NOW  # one for all buckets
+    assert one(store, "weatherflow_obs_lightning_strike_count_created") == NOW
+    clock.now += 3600
+    store.prune()
+    strike(store, clock.now, 8)
+    assert one(store, "weatherflow_evt_strike_events_created") == NOW  # unchanged, not pruned
+    assert "# TYPE weatherflow_evt_strike_events_created gauge" in store.exposition()

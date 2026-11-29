@@ -56,10 +56,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
           "refId": "collector_type"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
         "refresh": 2,
         "current": {
           "text": "primary",
@@ -106,7 +106,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Daily high / low",
+      "title": "High / low per interval",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -176,7 +176,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Daily rain",
+      "title": "Rain per interval",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -188,7 +188,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1))[$__interval:1m]))) * 0.0393701)",
+          "expr": "((sum by (station_name) (sum_over_time((((weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} - last_over_time(weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h] offset 1m)) >= 0 or (weatherflow_obs_rain_accumulated_total{station_name=~\"$station_name\",collector_type=~\"$collector_type\"} * 1 and ignoring (le) (last_over_time(weatherflow_obs_rain_accumulated_created{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[1h]) > time() - 3600))))[$__interval:1m]))) * 0.0393701)",
           "legendFormat": "{{station_name}} Rain",
           "refId": "A",
           "instant": false,
@@ -272,7 +272,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
+          "expr": "((sum by (station_name) (sum_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_air_temperature{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
           "legendFormat": "{{station_name}} Average",
           "refId": "B",
           "instant": false,
@@ -342,7 +342,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_feels_like{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
+          "expr": "((sum by (station_name) (sum_over_time(weatherflow_obs_feels_like{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_feels_like{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
           "legendFormat": "{{station_name}} Feels like",
           "refId": "A",
           "instant": false,
@@ -400,7 +400,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_calculated_dew_point{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
+          "expr": "((sum by (station_name) (sum_over_time(weatherflow_obs_calculated_dew_point{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_calculated_dew_point{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 1.8 + 32)",
           "legendFormat": "{{station_name}} Dew point",
           "refId": "A",
           "instant": false,
@@ -587,7 +587,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (avg_over_time(weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
+          "expr": "sum by (station_name) (sum_over_time(weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_relative_humidity{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
           "legendFormat": "{{station_name}} Humidity",
           "refId": "A",
           "instant": false,
@@ -645,7 +645,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_station_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.02953)",
+          "expr": "((sum by (station_name) (sum_over_time(weatherflow_obs_station_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_station_pressure{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.02953)",
           "legendFormat": "{{station_name}} Station",
           "refId": "A",
           "instant": false,
@@ -704,7 +704,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_air_density{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.062428)",
+          "expr": "((sum by (station_name) (sum_over_time(weatherflow_obs_air_density{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_air_density{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 0.062428)",
           "legendFormat": "{{station_name}} Air density",
           "refId": "A",
           "instant": false,
@@ -763,7 +763,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "((max by (station_name) (avg_over_time(weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 2.236936)",
+          "expr": "((sum by (station_name) (sum_over_time(weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_wind_avg{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))) * 2.236936)",
           "legendFormat": "{{station_name}} Average",
           "refId": "A",
           "instant": false,
@@ -846,7 +846,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (avg_over_time(weatherflow_obs_solar_radiation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
+          "expr": "sum by (station_name) (sum_over_time(weatherflow_obs_solar_radiation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_solar_radiation{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
           "legendFormat": "{{station_name}} Solar radiation (W/m²)",
           "refId": "A",
           "instant": false,
@@ -916,7 +916,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name) (avg_over_time(weatherflow_obs_illuminance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
+          "expr": "sum by (station_name) (sum_over_time(weatherflow_obs_illuminance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval])) / sum by (station_name) (count_over_time(weatherflow_obs_illuminance{station_name=~\"$station_name\",collector_type=~\"$collector_type\"}[$__interval]))",
           "legendFormat": "{{station_name}} Illuminance",
           "refId": "A",
           "instant": false,

@@ -56,10 +56,10 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(weatherflow_obs_air_temperature, collector_type)",
+          "query": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
           "refId": "collector_type"
         },
-        "definition": "label_values(weatherflow_obs_air_temperature, collector_type)",
+        "definition": "label_values({__name__=~\"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)\"}, collector_type)",
         "refresh": 2,
         "current": {
           "text": "primary",

@@ -94,6 +94,7 @@ SENSOR_STATUS_FLAGS = {
     "wind_failed": 0x40,
     "precip_failed": 0x80,
     "light_uv_failed": 0x100,
+    "power_booster_detected": 0x200,
     "power_booster_depleted": 0x8000,
     "power_booster_shore_power": 0x10000,
 }
@@ -190,6 +191,9 @@ def _exposition_order(item):
     Plain string order would put le="+Inf" first and "10.0" before "5.0".
     """
     (name, labels), _entry = item
+    if name.endswith("_created"):
+        # After its family (_bucket, _count, _sum), so the family stays together.
+        return (name[: -len("_created")] + "~created", labels, 0.0)
     if name.endswith("_bucket"):
         le = dict(labels).get("le")
         if le is not None:
@@ -258,6 +262,7 @@ class MetricStore:
         self._warned_future = False
         self._counter_names = set()
         self._family_types = {}  # histogram/summary base name -> type
+        self._created_names = set()  # <counter>_created series names
         # (info name, labels without value) -> key of the current info series
         self._info_current = {}
         # retired info series key -> timestamp (ms) of its staleness marker
@@ -534,7 +539,29 @@ class MetricStore:
         self._latest[key] = [total, order_ts, now]
         self._counter_names.add(key[0])
         self._enqueue(key, total, sample_ts)
+        if current is None:
+            self._note_created(key, sample_ts, order_ts, now)
         return True
+
+    def _note_created(self, key, sample_ts, order_ts, now):
+        """Record when a counter started, as OpenMetrics' <name>_created does.
+
+        A counter seen with no earlier value is either new (count it all) or
+        back after a collection gap (count none of it); the creation time is
+        what tells the two apart. Histogram buckets share one per label set.
+        """
+        name, labels = key
+        base = name
+        for suffix in ("_total", "_bucket", "_sum", "_count"):
+            if name.endswith(suffix):
+                base = name[: -len(suffix)]
+                break
+        created = (base + "_created", tuple(pair for pair in labels if pair[0] != "le"))
+        if created in self._latest:
+            return
+        self._created_names.add(created[0])
+        self._latest[created] = [now, order_ts, now]
+        self._enqueue(created, now, sample_ts)
 
     def _enqueue_stale(self, key, sample_ts):
         """Queue a staleness marker after the series' last queued or sent sample."""
@@ -571,7 +598,9 @@ class MetricStore:
             # process. Dropping an idle one would restart it at the next event,
             # and a restarted count of 1 after an earlier 1 looks like no change.
             for key in [
-                k for k, v in self._latest.items() if v[2] < cutoff and k[0] not in self._counter_names
+                k
+                for k, v in self._latest.items()
+                if v[2] < cutoff and k[0] not in self._counter_names and k[0] not in self._created_names
             ]:
                 del self._latest[key]
                 self._last_sent.pop(key, None)
@@ -662,6 +691,8 @@ class MetricStore:
             if self.queue_samples:
                 now_ms = int(self.clock() * 1000)
                 for key, (value, _order, _updated) in self._latest.items():
+                    # <counter>_created needs no resend: dashboards only look
+                    # for a recent creation time, sent when the counter starts.
                     if key[0] not in self._counter_names or key in emitted:
                         continue
                     if now_ms <= self._last_sent.get(key, -1):

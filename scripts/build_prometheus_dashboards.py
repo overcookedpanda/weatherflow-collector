@@ -37,6 +37,7 @@ SENSOR_FLAGS = (
     "wind_failed",
     "precip_failed",
     "light_uv_failed",
+    "power_booster_detected",
     "power_booster_depleted",
     "power_booster_shore_power",
 )
@@ -131,7 +132,7 @@ def variables(include_collector_type=True, extra=()):
             query_variable(
                 "collector_type",
                 "Source",
-                "weatherflow_obs_air_temperature",
+                '{__name__=~"weatherflow_(obs_air_temperature|rapid_wind_wind_speed)"}',
                 "collector_type",
                 description="primary is the source set by WEATHERFLOW_COLLECTOR_PRIMARY_SOURCE.",
                 current={"text": "primary", "value": "primary"},
@@ -478,13 +479,28 @@ def _minute_deltas(metric):
     Summed over a range these add up to the counter's growth, so no change is
     lost between adjacent intervals as with increase() per interval. The
     previous value is the last one seen in the preceding hour, so a scrape
-    gap of up to an hour does not make a held total look new. When the
-    counter went down (the collector restarted) the new value is all new
-    events, as increase() would count it; when there is no earlier value at
-    all (a new series, such as the first strike) the whole value counts.
+    gap of up to an hour does not make a held total look new. When there is
+    no usable earlier value (a new series, such as the first strike, or a
+    collector restart that reset it), the whole value counts only if the
+    counter was created within the hour.
     """
     previous = f"last_over_time({metric}[1h] offset 1m)"
-    return f"(({metric} - {previous}) >= 0 or {metric} * 1)"
+    # Counting the whole value needs evidence the counter is new: its
+    # <name>_created time is within the hour. A counter back after a longer
+    # collection gap has an old creation time and counts nothing for that gap.
+    created = f"last_over_time({_created_selector(metric)}[1h])"
+    new = f"({metric} * 1 and ignoring (le) ({created} > time() - 3600))"
+    return f"(({metric} - {previous}) >= 0 or {new})"
+
+
+def _created_selector(metric):
+    """The <name>_created series that goes with a counter selector."""
+    name, brace, labels = metric.partition("{")
+    for suffix in ("_total", "_bucket", "_sum", "_count"):
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    return f"{name}_created{brace}{labels}"
 
 
 def counted(metric, window, by="station_name"):
@@ -502,12 +518,14 @@ def counted_since_midnight(metric):
     """How much a counter grew since the station's local midnight.
 
     Instant panels only: the cutoff is the midnight before the query's end.
+    Each step holds the minute before it, so the step at midnight (holding
+    23:59 to 00:00) is left out.
     The window covers a 25-hour daylight-saving day; the midnight comes from
     the forecast collector's day_start_local.
     """
     return (
         f"sum by (station_name) (sum_over_time((({_minute_deltas(metric)}) "
-        f"and on (station_name) ({MIDNIGHT} <= time()))[26h:1m]))"
+        f"and on (station_name) ({MIDNIGHT} < time()))[26h:1m]))"
     )
 
 
@@ -618,7 +636,7 @@ def current_conditions(u):
             12,
             8,
         ),
-        layout.place(timeseries("Rain per hour", [(u.rain(rain_over("$__interval")), "{{station_name}}")],
+        layout.place(timeseries("Rain per interval", [(u.rain(rain_over("$__interval")), "{{station_name}}")],
                                 u.rain_unit, draw="bars", decimals=u.rain_decimals, interval="1h"), 12, 8),
         layout.place(
             timeseries(
@@ -1096,13 +1114,18 @@ def historical(u):
     def agg(fn, expr):
         # A low must stay the lowest across a station's series (a replaced
         # device adds one), so reduce lows with min and the rest with max.
+        if fn == "avg":
+            return (
+                f"sum by (station_name) (sum_over_time({expr}[$__interval])) / "
+                f"sum by (station_name) (count_over_time({expr}[$__interval]))"
+            )
         reducer = "min" if fn == "min" else "max"
         return f"{reducer} by (station_name) ({fn}_over_time({expr}[$__interval]))"
     panels = [
         layout.row("Daily"),
         layout.place(
             timeseries(
-                "Daily high / low",
+                "High / low per interval",
                 [(u.temp(agg("max", temp)), "High"), (u.temp(agg("min", temp)), "Low")],
                 u.temp_unit,
                 draw="bars",
@@ -1112,7 +1135,7 @@ def historical(u):
             8,
         ),
         layout.place(
-            timeseries("Daily rain", [(u.rain(rain_over("$__interval")), "Rain")], u.rain_unit, draw="bars",
+            timeseries("Rain per interval", [(u.rain(rain_over("$__interval")), "Rain")], u.rain_unit, draw="bars",
                        decimals=u.rain_decimals, interval="1d"),
             12,
             8,
@@ -1258,6 +1281,8 @@ def forecast_vs_observed(u):
 def system_stats(u):
     layout = Layout()
     proc = 'job=~"$job"'
+    # Remote write sends the module series without a job label.
+    modules = 'job=~"($job)|"'
     # cAdvisor names Docker containers in `name`; Alloy's Docker log source in `container`.
     container = 'name="$container"'
     log_stream = '$log_label="$container"'
@@ -1284,13 +1309,13 @@ def system_stats(u):
         layout.row("Collector modules"),
         layout.place(
             timeseries("Processing time by metric",
-                       [(f"max by (metric_name) (weatherflow_system_metrics_duration{{{proc}}})", "{{metric_name}}")], "s"),
+                       [(f"max by (metric_name) (weatherflow_system_metrics_duration{{{modules}}})", "{{metric_name}}")], "s"),
             12,
             8,
         ),
         layout.place(
             timeseries("Errors per minute by module",
-                       [(f"sum by (module_name) (increase(weatherflow_system_metrics_errors{{{proc}}}[5m])) / 5",
+                       [(f"sum by (module_name) (increase(weatherflow_system_metrics_errors{{{modules}}}[5m])) / 5",
                          "{{module_name}}")],
                        "none"),
             12,
@@ -1345,10 +1370,10 @@ def system_stats(u):
             "process_start_time_seconds",
             "job",
             description="Job label your Prometheus or Alloy scrape gives the collector's endpoint. "
-            "All also matches series without a job label, as remote write sends them.",
+            "Module panels also show series without a job label, as remote write sends them.",
             includeAll=True,
             allValue=".*",
-            current={"text": "All", "value": "$__all"},
+            current={"text": "weatherflow-collector", "value": "weatherflow-collector"},
         ),
         textbox_variable("container", "Container", "weatherflow-collector",
                          "Container name, as in cAdvisor's name label and your Loki stream label."),

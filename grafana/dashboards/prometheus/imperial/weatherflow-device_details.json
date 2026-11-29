@@ -439,7 +439,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (station_name, device_name, serial_number, flag) (label_replace({__name__=~\"weatherflow_device_status_sensor_(lightning_failed|lightning_noise|lightning_disturber|pressure_failed|temperature_failed|rh_failed|wind_failed|precip_failed|light_uv_failed|power_booster_depleted|power_booster_shore_power)\",station_name=~\"$station_name\"}, \"flag\", \"$1\", \"__name__\", \"weatherflow_device_status_sensor_(.+)\"))",
+          "expr": "max by (station_name, device_name, serial_number, flag) (label_replace({__name__=~\"weatherflow_device_status_sensor_(lightning_failed|lightning_noise|lightning_disturber|pressure_failed|temperature_failed|rh_failed|wind_failed|precip_failed|light_uv_failed|power_booster_detected|power_booster_depleted|power_booster_shore_power)\",station_name=~\"$station_name\"}, \"flag\", \"$1\", \"__name__\", \"weatherflow_device_status_sensor_(.+)\"))",
           "legendFormat": "",
           "refId": "A",
           "instant": true,
