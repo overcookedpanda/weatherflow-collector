@@ -163,3 +163,66 @@ def test_rain_total_grows_once_per_reading():
     for ts, mm in ((NOW - 180, 0.2), (NOW - 180, 0.2), (NOW - 120, 0.5), (NOW - 60, 0.0)):
         store.add_point("weatherflow_obs", TAGS, {"rain_accumulated": mm}, ts)
     assert one(store, "weatherflow_obs_rain_accumulated_total") == 0.7
+
+
+def test_future_dated_strike_replay_is_counted_once():
+    clock = Clock()
+    store = make_store(clock=clock)
+    future = NOW + 600  # beyond the tolerance, so the clock's time is used
+    strike(store, future, 12)
+    clock.now += 1
+    strike(store, future, 12)  # the same event again, with a new corrected time
+    assert one(store, "weatherflow_evt_strike_events_total") == 1.0
+    assert one(store, "weatherflow_evt_strike_distance_km_count") == 1.0
+    assert bucket(store, "12.0") == 1.0
+
+
+def test_future_dated_rapid_wind_replay_is_summed_once():
+    clock = Clock()
+    store = make_store(clock=clock)
+    future = NOW + 600
+    store.add_point("weatherflow_rapid_wind", TAGS, {"wind_speed": 3.0}, future)
+    clock.now += 1
+    store.add_point("weatherflow_rapid_wind", TAGS, {"wind_speed": 3.0}, future)
+    assert one(store, "weatherflow_rapid_wind_wind_speed_samples_count") == 1.0
+    assert one(store, "weatherflow_rapid_wind_wind_speed_samples_sum") == 3.0
+
+
+def test_histogram_buckets_are_exposed_in_increasing_order():
+    store = make_store()
+    strike(store, NOW - 5, 8)
+    bounds = [
+        line.split('le="')[1].split('"')[0]
+        for line in store.exposition().splitlines()
+        if line.startswith("weatherflow_evt_strike_distance_km_bucket{")
+    ]
+    numeric = [float("inf") if b == "+Inf" else float(b) for b in bounds]
+    assert numeric == sorted(numeric)
+    assert bounds[-1] == "+Inf"
+
+
+def test_replaced_info_series_gets_a_staleness_marker_for_remote_write():
+    import math
+    import struct
+
+    from utils.remote_write import encode_write_request
+
+    from storage.prometheus_metrics import STALE_NAN
+
+    store = make_store(queue_samples=True)
+    tags = {"collector_type": "collector_forecast", "station_name": "Test Station"}
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Clear"}, NOW)
+    store.drain()
+    store.clock.now += 60
+    store.add_point("weatherflow_forecast_current", tags, {"conditions": "Rain Likely"}, NOW + 60)
+
+    sent = {labels["value"]: samples for labels, samples in store.drain()}
+    (stale_value, stale_ts), = sent["Clear"]
+    assert math.isnan(stale_value)
+    assert stale_ts > int(NOW * 1000)
+    assert sent["Rain Likely"] == [(1.0, int((NOW + 60) * 1000))]
+    # The exact staleness bit pattern reaches the wire.
+    body = encode_write_request([({"__name__": "x"}, [(STALE_NAN, stale_ts)])])
+    assert struct.pack("<Q", 0x7FF0000000000002) in body
+    # Scrape output only has the current value.
+    assert 'value="Clear"' not in store.exposition()
