@@ -473,7 +473,9 @@ def _per_module(metric, job='job!=""'):
     for a module and metric no scraped series covers, so a backend fed both
     ways does not add the two copies together.
     """
-    scraped = f"increase({metric}{{{job}}}[5m])"
+    # job!="" keeps the remote-written copy out even when $job is All (.*).
+    matchers = job if job == 'job!=""' else f'{job},job!=""'
+    scraped = f"increase({metric}{{{matchers}}}[5m])"
     remote = f'increase({metric}{{job=""}}[5m])'
     return f"sum by (module_name) ({scraped} or on (module_name, metric_name) {remote}) / 5"
 

@@ -116,3 +116,11 @@ def test_counter_fallback_requires_a_recent_creation_time():
     assert builder._created_selector("weatherflow_obs_rain_accumulated_total{a=\"b\"}") == (
         'weatherflow_obs_rain_accumulated_created{a="b"}'
     )
+
+
+def test_module_counters_keep_remote_copies_out_of_the_scraped_side():
+    builder = load_builder()
+    expr = builder._per_module("weatherflow_system_metrics_errors", 'job=~"$job"')
+    scraped, remote = expr.split(" or on (module_name, metric_name) ")
+    assert 'job=~"$job",job!=""' in scraped
+    assert 'job=""' in remote
