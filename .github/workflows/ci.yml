@@ -104,4 +104,5 @@ jobs:
           image-ref: weatherflow-collector:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          trivyignores: .trivyignore
           exit-code: "1"
