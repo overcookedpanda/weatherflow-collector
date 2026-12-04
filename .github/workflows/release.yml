@@ -79,6 +79,39 @@ jobs:
           cache-to: type=gha,mode=max
 
       # 2. Scan that exact digest from the registry, for each architecture.
+      #    The reports come first and never fail, so the run summary lists
+      #    the findings even when a gate below fails. Trivy reads .trivyignore
+      #    from the checkout by default, and show-suppressed lists what it
+      #    accepts.
+      - name: Trivy report amd64 (all severities, non-blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote
+          TRIVY_PLATFORM: linux/amd64
+          TRIVY_SHOW_SUPPRESSED: "true"
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: json
+          output: trivy-amd64.json
+          exit-code: "0"
+      - name: Trivy report arm64 (all severities, non-blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote
+          TRIVY_PLATFORM: linux/arm64
+          TRIVY_SHOW_SUPPRESSED: "true"
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: json
+          output: trivy-arm64.json
+          exit-code: "0"
+      - name: Trivy summary
+        if: always() && steps.build.outcome == 'success'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          scripts/trivy-summary.sh trivy-amd64.json "${IMAGE}@${DIGEST} (linux/amd64)" HIGH,CRITICAL
+          scripts/trivy-summary.sh trivy-arm64.json "${IMAGE}@${DIGEST} (linux/arm64)" HIGH,CRITICAL
       - name: Scan amd64
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:

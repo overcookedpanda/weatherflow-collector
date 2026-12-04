@@ -98,6 +98,21 @@ jobs:
             -e WEATHERFLOW_COLLECTOR_API_TOKEN=test-token \
             --entrypoint /venv/bin/python3 weatherflow-collector:ci \
             -c "import sys; sys.path.insert(0, '/app'); import aiohttp, influxdb_client, websockets, config, station_metadata_manager; print('ok')"
+      # Report: every severity, never fails, so the run summary lists the
+      # findings even when the gate below fails. Trivy reads .trivyignore from
+      # the checkout by default, and show-suppressed lists what it accepts.
+      - name: Trivy report (all severities, non-blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SHOW_SUPPRESSED: "true"
+        with:
+          image-ref: weatherflow-collector:ci
+          format: json
+          output: trivy-ci.json
+          exit-code: "0"
+      - name: Trivy summary
+        if: always()
+        run: scripts/trivy-summary.sh trivy-ci.json "weatherflow-collector:ci" HIGH,CRITICAL
       - name: Trivy scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
