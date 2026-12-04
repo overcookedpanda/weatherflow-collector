@@ -1,0 +1,22 @@
+# Accepted exceptions for the Trivy gate in .github/workflows/ci.yml and
+# .github/workflows/release.yml. One ID per line, each with the reason, the
+# date it was accepted and an expiry (exp:), after which the gate fails on it
+# again and the entry has to be reviewed. Add an entry only for a finding
+# nothing in this repo can fix, and remove it once the base image ships the fix.
+#
+# Trivy matches the DHI base image against Debian's advisories, so it can't
+# see fixes Docker backports into its own +dhiN builds, and it fails on a CVE
+# the day Debian ships a fix, before DHI has rebuilt the base image.
+
+# openssl (libssl3t64, openssl, openssl-provider-legacy) in
+# dhi.io/python:3.15-debian13, 3.5.9-1~deb13u1+dhi2. Accepted 2026-12-04.
+#
+# Docker's advisory DHI-cqt6-schw-wpj4-nld3 lists this as fixed in the DHI
+# builds from 3.5.9-1~deb13u1+dhi0 on (backported). Trivy only sees Debian's
+# fixed version, 3.5.10-1~deb13u1.
+CVE-2026-124709 exp:2027-01-04
+# QUIC only. Docker's advisory DHI-6ntd-p4vr-hixy-clr5 says no DHI Debian 13
+# build has the fix yet; OpenSSL rates it Low. The collector never uses
+# OpenSSL's QUIC stack: Python's ssl module, aiohttp, websockets and requests
+# only open TLS over TCP. Drop this once the base image moves to 3.5.10.
+CVE-2026-107494 exp:2027-01-04
