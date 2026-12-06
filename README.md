@@ -20,7 +20,7 @@ documentation, which still describes most settings.
 ## What's different here
 
 - **Hardened image:** multi-stage build on
-  [Docker Hardened Images](https://docs.docker.com/dhi/) Python 3.13, with no
+  [Docker Hardened Images](https://docs.docker.com/dhi/) Python 3.15, with no
   shell or package manager at runtime, nonroot, and run with a read-only root
   filesystem and no capabilities.
 - **Signed releases:** images on GHCR with SBOM and provenance attestations,
@@ -56,6 +56,17 @@ The collector needs host networking to hear the hub's UDP broadcast on port
 50222. By default it writes to InfluxDB v2, and the dashboards in
 `grafana/dashboards` use InfluxQL against that bucket. Nothing changes for
 InfluxDB users unless they turn on the outputs below.
+
+## Migrating from upstream 5.1.55
+
+- **The websocket server is off by default** and, when enabled, binds to
+  `127.0.0.1` instead of all interfaces. Set
+  `WEATHERFLOW_COLLECTOR_PROVIDER_WEBSOCKET_SERVER_ENABLED=True` to turn it back
+  on (see [Websocket server](#websocket-server) for the host, port and origin
+  settings).
+- **The working directory moved** from `/app/weatherflow-collector` to `/app`,
+  so config now lives in `/app/conf`. Mounts at `/app/weatherflow-collector/conf`
+  are no longer used; mount your config at `/app/conf` instead.
 
 ## Prometheus output
 
