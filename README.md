@@ -66,7 +66,10 @@ InfluxDB users unless they turn on the outputs below.
   settings).
 - **The working directory moved** from `/app/weatherflow-collector` to `/app`,
   so config now lives in `/app/conf`. Mounts at `/app/weatherflow-collector/conf`
-  are no longer used; mount your config at `/app/conf` instead.
+  are no longer used; mount your config at `/app/conf` instead. The image runs
+  as UID 65532, so make that directory writable by it before starting (for a bind
+  mount, `chown 65532:65532` the host directory), or the collector cannot write
+  its station metadata cache.
 
 ## Prometheus output
 
