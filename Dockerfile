@@ -4,7 +4,7 @@
 # `docker login dhi.io` with a Docker Hub account before building.
 
 # Build stage: the DHI Python -dev variant (root, with a shell and pip).
-FROM dhi.io/python:3.15-debian13-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf AS build
+FROM dhi.io/python:3.15-debian13-dev@sha256:255ca2822ef35c0d06719b5ea18e6c9d18801eb540a6630886c58eccd5ebb42f AS build
 RUN python3 -m venv /venv
 COPY requirements.txt /tmp/requirements.txt
 RUN /venv/bin/pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt \
@@ -15,7 +15,7 @@ RUN mkdir -p /app/conf && chown 65532:65532 /app/conf
 # Runtime stage: the matching DHI Python runtime, with no shell or package
 # manager, running as the nonroot user (UID 65532). The venv links to its
 # interpreter, so build and runtime must stay on the same Python tag.
-FROM dhi.io/python:3.15-debian13@sha256:393c812988d0d42812baba8228df37c2b71527039eabe41487e5b6bee83bd624
+FROM dhi.io/python:3.15-debian13@sha256:b4f7d664c50bffe12d36d597ad8e8ac4e61c51926236b2cfa3a8a6d8e4bdf789
 LABEL org.opencontainers.image.source="https://github.com/overcookedpanda/weatherflow-collector" \
       org.opencontainers.image.description="WeatherFlow Tempest collector (hardened fork of lux4rd0/weatherflow-collector)" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
